@@ -116,7 +116,7 @@ def doctor(catalog, root, as_json=False):
     for tool in ("claude", "codex", "node", "pnpm", "pyright-langserver"):
         found = shutil.which(tool) or (str(Path.home() / ".local/bin" / tool) if (Path.home() / ".local/bin" / tool).is_file() else None)
         record("dependency " + tool, "ok" if found else "warn", found or "Not installed or not on PATH")
-    record("runtime limits", "info", "Other agents need MCP adapters; Claude graph-update hooks and Pyright LSP are host-specific. OAuth grants and browser/model execution are not tested by this read-only check.")
+    record("runtime limits", "info", "Other agents need MCP adapters; Pyright LSP is host-specific. OAuth grants and browser/model execution are not tested by this read-only check.")
     report = {"healthy": not any(c["status"] == "fail" for c in checks), "checks": checks}
     if as_json:
         print(json.dumps(report, indent=2))

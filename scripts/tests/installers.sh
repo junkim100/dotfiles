@@ -42,7 +42,7 @@ grep -q '\[FAIL\].*Download probe.*exit 7' "$TEMP_DIR/failure.log" || fail "fail
 # These commands must never execute in a preview, including nested installers.
 preview_bin="$TEMP_DIR/preview-bin"
 mkdir -p "$preview_bin"
-for tool in curl wget brew apt-get sudo git claude codex kimi gh conda nvitop uv pipx tmux tic; do
+for tool in curl wget brew apt-get sudo git claude codex kimi gh conda nvitop uv graphify pipx tmux tic; do
   cat > "$preview_bin/$tool" <<'FORBIDDEN'
 #!/bin/sh
 printf 'unexpected command\n' >> "$HOME/unexpected-command"
@@ -50,7 +50,7 @@ exit 97
 FORBIDDEN
   chmod +x "$preview_bin/$tool"
 done
-installers=(macOS/install.sh ubuntu/install.sh agents/install.sh agents/codex/install.sh agents/claude-code/install.sh agents/kimi-code/install.sh agents/plugins/install.sh common/tmux/install.sh ubuntu/install_packages.sh ubuntu/setup_conda.sh profiles/backend-ai/install.sh)
+installers=(macOS/install.sh ubuntu/install.sh agents/install.sh agents/codex/install.sh agents/claude-code/install.sh agents/kimi-code/install.sh agents/plugins/install.sh agents/graphify/install.sh common/tmux/install.sh ubuntu/install_packages.sh ubuntu/setup_conda.sh profiles/backend-ai/install.sh)
 for installer in "${installers[@]}"; do
   preview_home=$(mktemp -d "$TEMP_DIR/preview-XXXXXX")
   HOME="$preview_home" PATH="$preview_bin:$PATH" NO_COLOR=1 bash "$DOTFILES_DIR/$installer" --dry-run > "$TEMP_DIR/preview.log" 2>&1 \

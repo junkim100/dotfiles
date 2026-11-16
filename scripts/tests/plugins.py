@@ -121,33 +121,64 @@ class PluginInstallation(unittest.TestCase):
         (path / 'SKILL.md').write_text('my local skill')
         self.assertIn('Refusing to replace local content', self.manage('export', expected=1))
         self.assertEqual((path / 'SKILL.md').read_text(), 'my local skill')
-        self.assertFalse((self.home / '.agents/skills/understand').exists())
+        self.assertFalse((self.home / '.agents/skills/slack-api').exists())
+
+    def test_export_retires_links_of_plugins_dropped_from_the_catalog(self):
+        self.install()
+        previous = self.release().with_name('previous-release')
+        package = previous / 'plugins/retired'
+        (package / 'skills/retired-skill').mkdir(parents=True)
+        (package / 'skills/retired-skill/SKILL.md').write_text('retired instructions')
+        (previous / 'receipt.json').write_text(json.dumps({'catalog': {'plugins': [{
+            'id': 'retired@dotfiles', 'root_link': '.retired-root',
+            'skills': ['retired-skill', 'kept-local', 'kept-foreign', 'frontend-design']}]}, 'files': {}}))
+        stale = [self.home / '.agents/skills/retired-skill', self.home / '.claude/skills/retired-skill', self.home / '.retired-root']
+        for path in stale[:2]:
+            path.symlink_to(package / 'skills/retired-skill')
+        stale[2].symlink_to(package)
+        # The old release exported these names too, but they are no longer its links.
+        local = self.home / '.agents/skills/kept-local'
+        local.mkdir()
+        (local / 'SKILL.md').write_text('my local skill')
+        elsewhere = self.home / 'elsewhere/kept-foreign'
+        elsewhere.mkdir(parents=True)
+        foreign = self.home / '.claude/skills/kept-foreign'
+        foreign.symlink_to(elsewhere)
+        output = self.manage('export')
+        for path in stale:
+            self.assertFalse(path.is_symlink(), path)
+            self.assertIn('[RETIRE] ' + str(path), output)
+        self.assertEqual((local / 'SKILL.md').read_text(), 'my local skill')
+        self.assertEqual(foreign.resolve(), elsewhere.resolve())
+        self.assertIn(self.release().resolve(), (self.home / '.agents/skills/frontend-design').resolve().parents)
+        self.assertNotIn('[RETIRE]', self.manage('export'))
 
     def test_doctor_detects_damage_without_writing_or_running_clients(self):
         self.install()
         before = self.snapshot()
         self.manage('doctor')
         self.assertEqual(before, self.snapshot())
-        (self.home / '.agents/skills/understand').unlink()
+        (self.home / '.agents/skills/slack-api').unlink()
         before = self.snapshot()
-        self.assertIn('[FAIL] .agents understand', self.manage('doctor', expected=1))
+        self.assertIn('[FAIL] .agents slack-api', self.manage('doctor', expected=1))
         self.assertEqual(before, self.snapshot())
 
     def test_modified_package_rejected_before_export(self):
-        target = self.release() / 'plugins/understand-anything/skills/understand/SKILL.md'
+        target = self.release() / 'plugins/slack/skills/slack-api/SKILL.md'
         target.write_text('changed upstream instructions')
         self.assertIn('missing or modified', self.manage('export', expected=1))
-        self.assertFalse((self.home / '.agents/skills/understand').exists())
+        self.assertFalse((self.home / '.agents/skills/slack-api').exists())
 
     def test_doctor_detects_modified_native_cache(self):
         self.install()
+        plugin = next(p for p in CATALOG['plugins'] if p['id'] == 'frontend-design@dotfiles')
         for client in ('.claude', '.codex'):
-            version = packages.plugin_version(CATALOG, CATALOG['plugins'][0])
-            cache = self.home / client / 'plugins/cache/dotfiles/understand-anything' / version
-            (cache / 'skills/understand/SKILL.md').write_text('modified instructions')
+            version = packages.plugin_version(CATALOG, plugin)
+            cache = self.home / client / 'plugins/cache/dotfiles/frontend-design' / version
+            (cache / 'skills/frontend-design/SKILL.md').write_text('modified instructions')
         output = self.manage('doctor', expected=1)
-        self.assertIn('[FAIL] claude understand-anything@dotfiles', output)
-        self.assertIn('[FAIL] ' + str(self.home / '.codex') + ' understand-anything', output)
+        self.assertIn('[FAIL] claude frontend-design@dotfiles', output)
+        self.assertIn('[FAIL] ' + str(self.home / '.codex') + ' frontend-design', output)
 
 
 class ArchiveIntegrity(unittest.TestCase):

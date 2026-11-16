@@ -67,9 +67,6 @@ if args == ['seed']:
             path.write_text('---\nname: ' + skill + '\ndescription: Fixture\n---\n')
         if plugin.get('mcp'):
             (package / '.mcp.json').write_text('{"mcpServers":{"fixture":{"command":"node"}}}')
-    for plugin in catalog['plugins']:
-        if plugin.get('pnpm_empty_importers'):
-            (release / 'plugins' / plugin['id'].split('@')[0] / 'pnpm-lock.yaml').write_text('lockfileVersion: \'9.0\'\n\nimporters:\n\n  .: {}\n\npackages:\n')
     packages.finish_release(catalog, release)
     for skill in (ROOT / 'agents/skills').iterdir():
         if (skill / 'SKILL.md').is_file():

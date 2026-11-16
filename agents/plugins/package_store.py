@@ -83,18 +83,6 @@ def finish_release(catalog, directory):
     for plugin in catalog["plugins"]:
         name = plugin["id"].split("@")[0]
         package = directory / "plugins" / name
-        # Upstream's bundled viewer has no dependencies but is missing from
-        # its workspace lockfile. pnpm 11 adds it even with --frozen-lockfile.
-        # Normalize declared empty importers before recording source hashes.
-        if plugin.get("pnpm_empty_importers"):
-            lockfile = package / "pnpm-lock.yaml"
-            lock = lockfile.read_text()
-            if "\nimporters:\n" not in lock or "\npackages:\n" not in lock:
-                raise ValueError("Unrecognized pnpm lockfile: " + name)
-            for importer in plugin["pnpm_empty_importers"]:
-                if "\n  " + importer + ":" not in lock:
-                    lock = lock.replace("\npackages:\n", "  " + importer + ": {}\n\npackages:\n", 1)
-            lockfile.write_text(lock)
         manifest_path = package / ".claude-plugin/plugin.json"
         manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"name": name}
         manifest["version"] = plugin_version(catalog, plugin)

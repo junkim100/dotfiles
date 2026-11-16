@@ -6,11 +6,6 @@
       "revision": "f359d43b406057f1a8cdbc4ea93b827642c162e6",
       "sha256": "7ce686e965dd07f5d9a49f2c4cf024d23482c6377c9eca156c171be64a144042"
     },
-    "understand-anything": {
-      "repo": "Egonex-AI/Understand-Anything",
-      "revision": "6df3065f1d8ddc2ce3615314d1d493f36d6b1c80",
-      "sha256": "67cdd19ffecd4df2f572b5126d73071224f5e0f07f8c4c313538a70f63b99ea1"
-    },
     "slack": {
       "repo": "slackapi/slack-mcp-plugin",
       "revision": "b073ebc2fc500b52e781f5fd17ebb9ad462363dc",
@@ -18,29 +13,6 @@
     }
   },
   "plugins": [
-    {
-      "id": "understand-anything@dotfiles",
-      "claude": true,
-      "codex": true,
-      "skills": [
-        "understand",
-        "understand-chat",
-        "understand-dashboard",
-        "understand-diff",
-        "understand-domain",
-        "understand-explain",
-        "understand-figma",
-        "understand-knowledge",
-        "understand-onboard"
-      ],
-      "root_link": ".understand-anything-plugin",
-      "limitations": "Portable skills include the complete upstream package. Claude's automatic graph-update hooks are not portable; other agents must request updates explicitly.",
-      "legacy_id": "understand-anything@understand-anything",
-      "source": "understand-anything",
-      "path": "understand-anything-plugin",
-      "pnpm_empty_importers": ["packages/viewer"],
-      "version": "2.9.7"
-    },
     {
       "id": "frontend-design@dotfiles",
       "claude": true,

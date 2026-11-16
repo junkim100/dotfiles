@@ -232,7 +232,32 @@ def export_skills(catalog):
         call([str(ROOT / "scripts/link-file"), "--dry-run", str(source), str(destination)])
     for source, destination, _ in links:
         call([str(ROOT / "scripts/link-file"), str(source), str(destination)])
+    retire_links(catalog)
     print("[INFO] Shared skills now resolve to pinned agent-neutral packages.", flush=True)
+
+
+def retire_links(catalog):
+    # A plugin dropped from the catalog leaves its exported links behind, still resolving into an older release. Remove only names an earlier release recorded and only links that still point into the release store, so local skill directories and unrelated symlinks with the same name stay untouched.
+    releases = (packages.store_root() / "releases").resolve()
+    current = {skill for plugin in catalog["plugins"] for skill in plugin["skills"]}
+    current.update(plugin["root_link"] for plugin in catalog["plugins"] if plugin.get("root_link"))
+    candidates = set()
+    for receipt in sorted(releases.glob("*/receipt.json")):
+        try:
+            plugins = json.loads(receipt.read_text())["catalog"]["plugins"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        for plugin in plugins:
+            for skill in plugin.get("skills", []):
+                if skill not in current and re.fullmatch(r"[a-z0-9-]+", skill):
+                    candidates.update(Path.home() / directory / "skills" / skill for directory in (".agents", ".claude"))
+            root_link = plugin.get("root_link")
+            if root_link and root_link not in current and Path(root_link).name == root_link and root_link not in (".", ".."):
+                candidates.add(Path.home() / root_link)
+    for path in sorted(candidates):
+        if path.is_symlink() and releases in path.resolve().parents:
+            path.unlink()
+            print("[RETIRE] " + str(path), flush=True)
 
 
 def main():
