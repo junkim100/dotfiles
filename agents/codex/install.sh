@@ -12,9 +12,9 @@ CODEX_BIN_DIR="$HOME/.local/bin"
 install_codex() {
   make_temp_dir
   download "$CODEX_INSTALLER_URL" "$INSTALL_TEMP_DIR/codex.sh"
-  # The platform shell configs already add ~/.local/bin. Providing it here also
-  # prevents the upstream installer from appending to our managed shell files.
-  PATH="$CODEX_BIN_DIR:$PATH" CODEX_INSTALL_DIR="$CODEX_BIN_DIR" CODEX_NON_INTERACTIVE=1 sh "$INSTALL_TEMP_DIR/codex.sh"
+  # The platform shell configs already add ~/.local/bin. Providing it here also prevents the upstream installer from appending to our managed shell files.
+  # The upstream installer keeps the package under CODEX_HOME, which an Orca terminal points at one account's home. Pin it to ~/.codex so the shared ~/.local/bin/codex never depends on an account home.
+  CODEX_HOME="$HOME/.codex" PATH="$CODEX_BIN_DIR:$PATH" CODEX_INSTALL_DIR="$CODEX_BIN_DIR" CODEX_NON_INTERACTIVE=1 sh "$INSTALL_TEMP_DIR/codex.sh"
   "$CODEX_BIN_DIR/codex" --version
 }
 
