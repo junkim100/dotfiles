@@ -10,17 +10,18 @@ cask "font-meslo-lg-nerd-font"
 
 # Applications
 cask "antinote"
+cask "chatgpt"
 cask "claude"
 cask "ghostty"
 # From this repository's own tap, see Casks/globalprotect.rb.
 cask "globalprotect"
 cask "google-chrome"
 cask "google-drive"
+cask "notion"
 cask "obsidian"
 cask "stablyai/orca/orca"
 cask "pearcleaner"
 cask "slack"
-cask "spotify"
 cask "stats"
 cask "supasidebar"
 cask "tailscale-app"
@@ -36,6 +37,8 @@ brew "gh"
 # Required by agents/claude-code/statusline-command.sh for the model and token segments.
 brew "jq"
 brew "lazygit"
+# Provides node and npm for shared agent plugins and Neovim tools on a fresh Mac; NVM is optional.
+brew "node"
 brew "oh-my-posh"
 brew "ranger"
 brew "ripgrep"
