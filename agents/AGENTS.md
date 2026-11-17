@@ -10,6 +10,10 @@ When writing, modifying, or reviewing tests, load and follow the `test-audit` sk
 
 When planning, implementing, debugging, or reviewing work whose correctness depends on an unverified assumption that could invalidate results, lose data, waste an expensive run, or require substantial rework, load and follow `doubt-driven-development` without waiting for an explicit invocation. Apply it to the current task and reuse relevant verification already performed.
 
+# Notion Writing
+
+Before any Notion write, load and follow the `notion-writing` skill without waiting for an explicit invocation, including when another skill or task ends with a Notion edit. Reading or searching Notion does not need it.
+
 # No Hard-Wrapped Prose
 
 **One logical line per paragraph, list item, or heading; never wrap prose at a column width.**

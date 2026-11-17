@@ -1,0 +1,4 @@
+interface:
+  display_name: "Notion Writing"
+  short_description: "Write to Notion so formatting renders instead of showing as text"
+  default_prompt: "Use $notion-writing before writing to Notion, so colors, tables, and mentions render correctly."
