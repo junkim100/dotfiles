@@ -22,18 +22,18 @@ The migration accepts the previous dotfiles-managed links into Codex's cache and
 
 ## Support
 
-| Capability | Claude Code | Codex | Kimi Code, Pi, OpenCode, and other skill readers |
-| --- | --- | --- | --- |
-| Custom dotfiles skills | Shared source symlinks | Shared source symlinks | Shared source symlinks |
-| frontend-design | Native plugin and portable skill | Native plugin and portable skill | Portable skill |
-| Context7 | Native MCP plugin | Native MCP plugin | Requires an MCP adapter |
-| Playwright | Native MCP plugin | Native MCP plugin | Requires an MCP adapter and browser dependencies |
-| Slack | Native plugin and portable skills | Native plugin and portable skills | Eight portable skills; tools require a connection |
-| Pyright LSP | Native LSP plugin | Pyright CLI | Use the client's language support or Pyright CLI |
+| Capability | Claude Code | Codex |
+| --- | --- | --- |
+| Custom dotfiles skills | Shared source symlinks | Shared source symlinks |
+| frontend-design | Native plugin and portable skill | Native plugin and portable skill |
+| Context7 | Native MCP plugin | Native MCP plugin |
+| Playwright | Native MCP plugin | Native MCP plugin |
+| Slack | Native plugin and portable skills | Native plugin and portable skills |
+| Pyright LSP | Native LSP plugin | Pyright CLI |
 
 Graphify is a pinned command-line tool whose skill is generated at install time, not an upstream plugin package, so [`agents/graphify/install.sh`](../graphify/install.sh) owns it instead of this catalog.
 
-Model requests and browser tasks never run during installation. MCP servers, tool names, language servers, and OAuth connections need client support. Kimi Code, Pi, and OpenCode discover the portable skills, but this plugin installer does not configure their native MCP, hook, or language-server integrations. The parent agent installer installs Kimi Code; Pi and OpenCode applications are installed separately. Application-managed connectors, synced skills, and credentials retain their own lifecycle.
+Model requests and browser tasks never run during installation. MCP servers, tool names, language servers, and OAuth connections need client support. Application-managed connectors, synced skills, and credentials retain their own lifecycle.
 
 ## Verification and updates
 

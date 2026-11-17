@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC_FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
-# https://code.claude.com/docs/en/skills. Claude Code reads these; Codex and Kimi Code ignore them, and claude.ai uploads reject them.
+# https://code.claude.com/docs/en/skills. Claude Code reads these; Codex ignores them, and claude.ai uploads reject them.
 CLAUDE_FIELDS = {"argument-hint", "when_to_use", "arguments", "disable-model-invocation", "user-invocable",
                  "disallowed-tools", "model", "effort", "context", "agent", "background", "hooks", "once", "paths", "shell"}
 # https://learn.chatgpt.com/docs/build-skills

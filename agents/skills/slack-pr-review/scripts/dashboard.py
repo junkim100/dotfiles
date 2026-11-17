@@ -38,7 +38,7 @@ STATUS_LABEL = {
     "awaiting_post": "waiting on you", "tracking": "watching for fixes", "approved": "approved", "done": "done", "closed": "closed",
     "failed": "failed", "skipped": "skipped",
 }
-STAGE_LABEL = {"review-a": "Codex", "review-b": "Claude", "review-c": "Kimi", "merge": "merge", "audit": "audit", "single": "review"}
+STAGE_LABEL = {"review-a": "Codex", "review-b": "Claude", "merge": "merge", "audit": "audit", "single": "review"}
 DOUBLE_CLICK_SEC = 0.45
 # How each coordinator invokes the skill: Codex names a skill with $, Claude Code runs it as a slash command.
 SKILL_PROMPT = {"codex": "$slack-pr-review", "claude": "/slack-pr-review"}
@@ -180,7 +180,7 @@ class Transcripts:
                             if "state.py claim" in command:
                                 claim_ids.add(x.get("id"))
                             actions["posts"] += len(re.findall(r"ghreview\.py\W{1,6}post\b", command))
-                            actions["workers"] += len(re.findall(r"orchestration\W{1,6}worker-start", command)) + command.count("kimi -p")
+                            actions["workers"] += len(re.findall(r"orchestration\W{1,6}worker-start", command))
                             calls = re.findall(r"notify\.py([^\"]{0,300})", command)
                             actions["messages"] += sum(1 for args in calls if not re.search(r"--(?:react|unreact|state|which|setup|help)", args))
                 elif record.get("type") == "user" and isinstance(content, list):
@@ -256,7 +256,7 @@ class Transcripts:
                 if '"custom_tool_call"' in line:
                     # Count invocations only (python3 .../notify.py ...), not commands that read the scripts; a notify call that only reacts is not a message.
                     actions["posts"] += len(re.findall(r"ghreview\.py\W{1,6}post\b", line))
-                    actions["workers"] += len(re.findall(r"orchestration\W{1,6}worker-start", line)) + line.count("kimi -p")
+                    actions["workers"] += len(re.findall(r"orchestration\W{1,6}worker-start", line))
                     calls = re.findall(r"python3 \S*notify\.py([^\"]{0,300})", line)
                     actions["messages"] += sum(1 for args in calls if not re.search(r"--(?:react|unreact|state|which|setup|help)", args))
                 if claim_call and claim_call in line and '"custom_tool_call_output"' in line:
@@ -592,7 +592,6 @@ class Model:
         self.auto = None
         self.runs = []
         self.state = {}
-        self.kimi_effort = "?"
 
     def load(self):
         self.errors = []
@@ -613,18 +612,6 @@ class Model:
         self.state, err = load_state()
         if err:
             self.errors.append("state: " + err)
-        self.kimi_effort = "?"
-        try:
-            in_thinking = False
-            with open(os.path.expanduser("~/.kimi-code/config.toml")) as f:
-                for line in f:
-                    line = line.strip()
-                    if line.startswith("["):
-                        in_thinking = line == "[thinking]"
-                    elif in_thinking and line.startswith("effort"):
-                        self.kimi_effort = line.split("=", 1)[1].strip().strip('"')
-        except OSError:
-            pass
 
     def live(self):
         owner = (self.state or {}).get("owner")
@@ -970,7 +957,7 @@ class Dashboard:
             self.put(y, x, title, curses.A_DIM)
             self.put(y + 1, x, value[: col - 2], attr | curses.A_BOLD)
         y += 3
-        self.put(y, 1, "Reviewers: Codex, Claude Code, Kimi (effort {}) for big PRs; one reviewer for small PRs".format(m.kimi_effort), curses.A_DIM)
+        self.put(y, 1, "Reviewers: Codex and Claude Code for big PRs; one reviewer for small PRs", curses.A_DIM)
         wlevel, wtext = watcher_status()
         self.put(y, max(1, w - cols(wtext) - 2), wtext, {"ok": self.c["green"], "off": self.c["red"], "error": self.c["yellow"]}[wlevel])
         y += 2

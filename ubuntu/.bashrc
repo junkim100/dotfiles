@@ -1,5 +1,5 @@
 # ─── Always-load (interactive AND non-interactive shells) ────────
-# Needed for SSH-invoked commands from agent tools like Hermes.
+# Needed for commands that agent tools run over SSH.
 
 # PATH additions
 export BUN_INSTALL="$HOME/.bun"

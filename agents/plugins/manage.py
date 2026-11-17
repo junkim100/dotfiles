@@ -221,7 +221,7 @@ def reconcile(agent, catalog, codex_home):
 
 
 def hide_exported_skills(cli, catalog, config, env):
-    # Codex loads a plugin's skills from its plugin cache and again from the copies in ~/.agents/skills that other agents need, and lists both. Disable the copies by canonical path, which is how Codex matches them; a name rule would also hide the plugin's own skill, since Codex gives both the plugin's namespace. Rules for older releases are dropped, and every other rule is kept.
+    # Codex loads a plugin's skills from its plugin cache and again from the copies exported into ~/.agents/skills, and lists both. Disable the copies by canonical path, which is how Codex matches them; a name rule would also hide the plugin's own skill, since Codex gives both the plugin's namespace. Rules for older releases are dropped, and every other rule is kept.
     releases = (packages.store_root() / "releases").resolve()
     # Codex reports an unset table as null.
     rules = (config.get("skills") or {}).get("config") or []
