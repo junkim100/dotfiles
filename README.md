@@ -4,6 +4,8 @@ Personal dotfiles and configuration scripts for macOS, Ubuntu, LazyVim, Claude C
 
 ## Setup
 
+The repository is private, so Git needs GitHub credentials to clone it. Sign in with `gh auth login` and run `gh auth setup-git` when the GitHub CLI is available; otherwise enter your GitHub username and a personal access token with repository access when Git asks. The linked Git configuration then uses `gh auth git-credential` for github.com, which the hourly background pull and the Homebrew tap rely on, so keep `gh` signed in on every machine.
+
 ```bash
 git clone --recurse-submodules https://github.com/junkim100/dotfiles.git "$HOME/dotfiles"
 DOTFILES_DIR="$HOME/dotfiles"

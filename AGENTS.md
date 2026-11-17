@@ -23,6 +23,7 @@ This repository manages reproducible personal configuration for macOS, Ubuntu, a
 ## Safety
 
 - Never commit credentials, tokens, cookies, machine-generated state, caches, application lock files, or private environment files.
+- The repository is private because skills and casks describe internal work systems. Keep it private, and keep `gh` signed in on each machine so the background pull and the Homebrew tap can authenticate.
 - Preserve unrelated tracked modifications and untracked files. Never stage them as part of another task.
 - Do not use broad staging commands such as `git add -A` from the repository root when unrelated work exists. Stage explicit paths.
 - Do not commit or push unless the user explicitly requests it.
