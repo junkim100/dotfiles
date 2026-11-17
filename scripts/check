@@ -101,6 +101,15 @@ bash "$DOTFILES_DIR/scripts/tests/kimi.sh"
 bash "$DOTFILES_DIR/scripts/tests/graphify.sh"
 python3 "$DOTFILES_DIR/agents/plugins/manage.py" check
 python3 "$DOTFILES_DIR/scripts/tests/plugins.py"
+python3 "$DOTFILES_DIR/scripts/tests/skills.py"
+python3 "$DOTFILES_DIR/scripts/tests/prose.py"
+
+# Validate the deployed plugin marketplace with the installed Claude Code, so a manifest field that a new release deprecates shows up before it stops loading. CI has no Claude Code and skips this.
+deployed_marketplace="$HOME/.local/share/agent-plugins/marketplace"
+if command -v claude >/dev/null 2>&1 && [[ -f $deployed_marketplace/.claude-plugin/marketplace.json ]]; then
+  claude plugin validate "$deployed_marketplace" > "$TEMP_DIR/marketplace.log" 2>&1 \
+    || { cat "$TEMP_DIR/marketplace.log" >&2; fail "claude plugin validate rejected $deployed_marketplace"; }
+fi
 
 # Sourced fragments carry no shebang, so the shebang-driven loop below skips them.
 bash -n "$DOTFILES_DIR/scripts/lib/install.sh"

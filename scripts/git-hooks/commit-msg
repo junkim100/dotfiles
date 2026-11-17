@@ -1,0 +1,3 @@
+#!/bin/sh
+# Reject em and en dashes in commit messages, following the prose rules in agents/AGENTS.md.
+exec python3 "$(git rev-parse --show-toplevel)/scripts/tests/prose.py" --message "$1"

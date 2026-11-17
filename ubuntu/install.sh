@@ -16,6 +16,7 @@ link_file "$DOTFILES_DIR" "$HOME/.config/dotfiles/repo"
 # Layer platform Git configuration over the shared defaults.
 link_file "$DOTFILES_DIR/common/git/config" "$HOME/.config/git/common"
 link_file "$SCRIPT_DIR/git/config" "$HOME/.gitconfig"
+use_repository_hooks
 
 # Create symbolic links for .bashrc and .vimrc
 link_file "$SCRIPT_DIR/.bashrc" "$HOME/.bashrc"

@@ -28,6 +28,7 @@ link_file "$SCRIPT_DIR/.bashrc" "$HOME/.bashrc"
 link_file "$DOTFILES_DIR/ubuntu/.vimrc" "$HOME/.vimrc"
 link_file "$DOTFILES_DIR/common/git/config" "$HOME/.config/git/common"
 link_file "$DOTFILES_DIR/ubuntu/git/config" "$HOME/.gitconfig"
+use_repository_hooks
 link_file "$DOTFILES_DIR/common/ranger/rc.conf" "$HOME/.config/ranger/rc.conf"
 
 step "Claude Code"

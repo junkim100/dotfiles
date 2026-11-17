@@ -135,4 +135,8 @@ Run the location-independent repository check before pushing configuration chang
 
 It verifies the shared-configuration symlinks, shell syntax, and tmux settings, and runs every parent-repository installer with `--dry-run` against a temporary home. Because `scripts/link-file` rejects a missing source even in a dry run, this also checks tracked link sources. Isolated command stubs test installation and rerun behavior, failed downloads and package commands, Claude plugin detection, argument handling, temporary-file cleanup, and previews that must not invoke package managers or agent CLIs. These tests do not install real packages or contact the network.
 
+It also checks every custom skill's front matter against the Agent Skills format (`scripts/tests/skills.py`), rejects em and en dashes in tracked text (`scripts/tests/prose.py`), and, where Claude Code is installed, validates the deployed plugin marketplace with `claude plugin validate`.
+
+The platform installers set `core.hooksPath` to `scripts/git-hooks`. Its pre-push hook runs `scripts/check`, because every machine fast-forwards to `main` within an hour, and its commit-msg hook applies the dash rule to commit messages. Skip the check once with `git push --no-verify`.
+
 GitHub Actions runs the same check on every push and pull request, defined in `.github/workflows/check.yml`.

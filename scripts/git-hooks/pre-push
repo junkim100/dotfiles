@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Every machine fast-forwards to main within an hour (common/shell/autopull.sh), so a push that breaks scripts/check reaches all of them before CI reports. Run the check first; skip it once with `git push --no-verify`.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+if ! git -C "$root" diff --quiet || ! git -C "$root" diff --cached --quiet; then
+  echo "pre-push: uncommitted changes are present, and scripts/check runs on the working tree, not only on the pushed commits." >&2
+fi
+echo "pre-push: running scripts/check" >&2
+exec "$root/scripts/check"

@@ -15,7 +15,7 @@ fi
 # Disable shell auto-logout on idle
 export TMOUT=0
 
-# nvm — load in non-interactive shells too (must precede the interactive guard below)
+# nvm: load in non-interactive shells too (must precede the interactive guard below)
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
 

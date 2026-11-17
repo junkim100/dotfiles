@@ -83,6 +83,7 @@ step "Shell and Git configuration"
 link_file "$DOTFILES_DIR" "$HOME/.config/dotfiles/repo"
 link_file "$DOTFILES_DIR/common/git/config" "$HOME/.config/git/common"
 link_file "$SCRIPT_DIR/git/config" "$HOME/.gitconfig"
+use_repository_hooks
 link_file "$SCRIPT_DIR/.zprofile" "$HOME/.zprofile"
 link_file "$SCRIPT_DIR/.zshrc" "$HOME/.zshrc"
 link_file "$SCRIPT_DIR/.vimrc" "$HOME/.vimrc"

@@ -15,7 +15,7 @@ This repository manages reproducible personal configuration for macOS, Ubuntu, a
 - `agents/` owns shared personal instructions, custom agent skills, the third-party plugin catalog, and agent installation. `agents/install.sh` installs the shared pieces, runs the Codex, Claude Code, and Kimi Code installers, reconciles `agents/plugins/catalog.json` for Claude and Codex, then installs Graphify. Kimi discovers portable skills through the shared directory; its native plugin runtime needs separate adapters.
 - `agents/claude-code/` owns Claude Code settings, the status line, and its installer. `agents/codex/` owns Codex CLI installation and its integration. `agents/kimi-code/` owns Kimi Code CLI installation and shared instruction links. Keep application-specific settings and installation here; keep shared instructions and skills at the top of `agents/`.
 - `agents/graphify/` owns the pinned Graphify CLI version and the generated skill it links into both skill discovery paths.
-- `scripts/lib/install.sh` owns shared Bash installer argument handling, progress, diagnostics, downloads, and cleanup. `scripts/link-file` owns managed symlinks, and `scripts/tests/` owns isolated installer regression tests.
+- `scripts/lib/install.sh` owns shared Bash installer argument handling, progress, diagnostics, downloads, and cleanup. `scripts/link-file` owns managed symlinks, `scripts/tests/` owns isolated installer regression tests and repository lints, and `scripts/git-hooks/` owns the Git hooks that the platform installers enable through `core.hooksPath`.
 - `Casks/` makes the repository a Homebrew tap. It holds casks that Homebrew itself does not offer, and `macOS/Brewfile` taps the repository by URL so `brew bundle` can install them.
 - `lazyvim/` is a Git submodule backed by `junkim100/lazyvim`.
 - OMP settings, themes, credentials, and runtime state intentionally remain local under `~/.omp/agent` and must not be added to this repository.
@@ -51,7 +51,7 @@ This repository manages reproducible personal configuration for macOS, Ubuntu, a
 
 ## Verification
 
-- Run `scripts/check` after repository configuration or installer changes. GitHub Actions runs it on every push and pull request.
+- Run `scripts/check` after repository configuration or installer changes. GitHub Actions runs it on every push and pull request, and the tracked pre-push hook in `scripts/git-hooks` runs it before each push. It also lints skill front matter and rejects em and en dashes; list a path in `EXEMPT` in `scripts/tests/prose.py` only when the dash is data, not prose.
 - Run `bash -n` on every changed shell script. Fragments meant to be sourced carry no shebang, so add them to the explicit syntax checks in `scripts/check`.
 - Run `git diff --cached --check` before committing.
 - Use `realpath` to verify changed live symlink targets.

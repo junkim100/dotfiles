@@ -1,4 +1,4 @@
-# Glassy Nord — ported from matt-gilb/zed_glassy-nord (Dark variant)
+# Glassy Nord, ported from matt-gilb/zed_glassy-nord (Dark variant)
 # Colors only. The "glassy" blur/opacity lives in the main ghostty-config.
 
 background = #2e3440

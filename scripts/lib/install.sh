@@ -83,6 +83,15 @@ finish() {
   fi
 }
 
+# Point the dotfiles checkout at its tracked Git hooks: scripts/check before every push, and the dash rule for commit messages.
+use_repository_hooks() {
+  if ! $DRY_RUN && [[ $(git -C "$DOTFILES_DIR" config --get core.hooksPath || true) == scripts/git-hooks ]]; then
+    skip "Dotfiles Git hooks already enabled"
+  else
+    run git -C "$DOTFILES_DIR" config core.hooksPath scripts/git-hooks
+  fi
+}
+
 run() {
   if $DRY_RUN; then printf '  [PLAN]'; else printf '  [RUN]'; fi
   printf ' %q' "$@"
