@@ -58,26 +58,16 @@ brew "ffmpeg"
 # Development
 brew "hf"
 
-# macOS utilities
-brew "cliclick"
-brew "displayplacer"
-brew "nowplaying-cli"
-
 # Other
 brew "gogcli"
 
 # Mac App Store
 # These apps are installed from the App Store, so mas drives the App Store instead of a cask.
-# Hidden Bar also has a cask, but the copy on the current Mac carries an App Store receipt,
-# and a cask install fails when an app it did not install already sits in /Applications.
-# mas only installs apps already purchased under the Apple ID signed into the App Store,
-# so sign in there before running brew bundle on a new machine.
-# brew "mas" stays in this block rather than the CLI list because brew bundle works through
-# the file in order and the mas entries below need the binary to already be present.
+# mas only installs apps already purchased under the Apple ID signed into the App Store, so sign in there before running brew bundle on a new machine.
+# brew "mas" stays in this block rather than the CLI list because brew bundle works through the file in order and the mas entries below need the binary to already be present.
 brew "mas"
 mas "Amphetamine", id: 937984704
 mas "Hand Mirror", id: 1502839586
-mas "Hidden Bar", id: 1452453066
 mas "Magnet", id: 441258766
 mas "QuickShade", id: 931571202
 
