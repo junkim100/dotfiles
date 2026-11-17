@@ -69,8 +69,12 @@ class AppServer:
         self.proc = subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, env=env)
         self.next_id = 0
-        self.request("initialize", {"clientInfo": {"name": "dotfiles-eval-wiki-hook", "version": "1"}})
-        self.send({"method": "initialized"})
+        try:
+            self.request("initialize", {"clientInfo": {"name": "dotfiles-eval-wiki-hook", "version": "1"}})
+            self.send({"method": "initialized"})
+        except BaseException:
+            self.close()
+            raise
 
     def send(self, message):
         self.proc.stdin.write(json.dumps(message) + "\n")
@@ -101,9 +105,10 @@ def ours(server: AppServer, home: Path):
 
 
 def trust(home: Path) -> bool:
+    # Trust is best effort: a Codex whose app-server is missing, exits, or speaks another protocol must not stop the installer.
     try:
         server = AppServer(home)
-    except OSError as error:
+    except (OSError, RuntimeError, ValueError) as error:
         print(f"  [WARN] cannot start codex app-server ({error}); trust the hooks with /hooks in Codex", file=sys.stderr)
         return False
     try:
@@ -123,7 +128,7 @@ def trust(home: Path) -> bool:
             return False
         print(f"  [OK] trusted {len(pending)} eval wiki hook(s) in {home}")
         return True
-    except (RuntimeError, ValueError, KeyError) as error:
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
         print(f"  [WARN] could not trust the eval wiki hooks in {home}: {error}; use /hooks in Codex", file=sys.stderr)
         return False
     finally:
