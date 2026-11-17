@@ -26,6 +26,10 @@ def output(value):
     print(json.dumps(value), flush=True)
 
 
+def codex_plugin_config():
+    return {**state.get('config_only_plugins', {}), **{p['pluginId']: {'enabled': p['enabled']} for p in state['plugins']}}
+
+
 def save():
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(state))
@@ -33,8 +37,8 @@ def save():
         text = ''
         for name, source in state['marketplaces'].items():
             text += '[marketplaces.' + name + ']\nsource_type = "local"\nsource = ' + json.dumps(source) + '\n\n'
-        for plugin in state['plugins']:
-            text += '[plugins.' + json.dumps(plugin['pluginId']) + ']\nenabled = ' + str(plugin['enabled']).lower() + '\n\n'
+        for plugin_id, config in codex_plugin_config().items():
+            text += '[plugins.' + json.dumps(plugin_id) + ']\nenabled = ' + str(config['enabled']).lower() + '\n\n'
         (codex_home / 'config.toml').write_text(text)
     else:
         directory = home / '.claude/plugins'
@@ -105,6 +109,12 @@ elif args[:2] in (['plugin', 'enable'], ['plugin', 'disable']):
     mutation()
     row['enabled'] = wanted
     save()
+elif args[:2] in (['plugin', 'uninstall'], ['plugin', 'remove']):
+    mutation()
+    key = 'pluginId' if agent == 'codex' else 'id'
+    state['plugins'] = [p for p in state['plugins'] if p[key] != args[2]]
+    state.get('config_only_plugins', {}).pop(args[2], None)
+    save()
 elif agent == 'codex' and args == ['app-server', '--stdio']:
     for line in sys.stdin:
         request = json.loads(line)
@@ -112,14 +122,17 @@ elif agent == 'codex' and args == ['app-server', '--stdio']:
             output({'id': request['id'], 'result': {}})
         elif request['method'] == 'config/read':
             entries = {name: {'source_type': 'local', 'source': path} for name, path in state['marketplaces'].items()}
-            output({'id': request['id'], 'result': {'config': {'marketplaces': entries, 'plugins': {p['pluginId']: {'enabled': p['enabled']} for p in state['plugins']}}}})
+            output({'id': request['id'], 'result': {'config': {'marketplaces': entries, 'plugins': codex_plugin_config()}}})
         elif request['method'] == 'config/value/write':
             mutation()
             if request['params']['keyPath'] == 'marketplaces.dotfiles.source':
                 state['marketplaces']['dotfiles'] = request['params']['value']
             else:
                 plugin_id = re.fullmatch(r'plugins\."([^"]+)"\.enabled', request['params']['keyPath']).group(1)
-                next(p for p in state['plugins'] if p['pluginId'] == plugin_id)['enabled'] = request['params']['value']
+                row = next((p for p in state['plugins'] if p['pluginId'] == plugin_id), None)
+                if row is None:
+                    row = state.setdefault('config_only_plugins', {}).setdefault(plugin_id, {})
+                row['enabled'] = request['params']['value']
             save()
             print(json.dumps({'method': 'config/changed', 'params': {}}) + '\n' + json.dumps({'id': request['id'], 'result': {}}), flush=True)
         else:

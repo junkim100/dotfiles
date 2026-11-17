@@ -92,6 +92,41 @@ class PluginInstallation(unittest.TestCase):
         self.assertIn('exit 42', output)
         self.assertFalse((self.home / '.codex/mock-plugins.json').exists())
 
+    def test_retired_plugins_removed_and_other_marketplaces_preserved(self):
+        self.install()
+        for agent in ('claude', 'codex'):
+            key = 'id' if agent == 'claude' else 'pluginId'
+            path = self.home / ('.' + agent) / 'mock-plugins.json'
+            state = json.loads(path.read_text())
+            for plugin_id in ('retired@dotfiles', 'keep@personal'):
+                state['plugins'].append({key: plugin_id, 'scope': 'user', 'installed': True, 'enabled': True, 'version': 'old'})
+            if agent == 'codex':
+                state['config_only_plugins'] = {'pyright-lsp@dotfiles': {'enabled': True}, 'local@personal': {'enabled': True}}
+            path.write_text(json.dumps(state))
+            self.manage(agent)
+            actual = json.loads(path.read_text())
+            ids = {p[key] for p in actual['plugins']}
+            self.assertNotIn('retired@dotfiles', ids)
+            self.assertIn('keep@personal', ids)
+            self.assertTrue({p['id'] for p in CATALOG['plugins'] if p[agent]}.issubset(ids))
+            if agent == 'codex':
+                self.assertFalse(actual['config_only_plugins']['pyright-lsp@dotfiles']['enabled'])
+                self.assertTrue(actual['config_only_plugins']['local@personal']['enabled'])
+        before = (self.home / 'plugin-calls').read_text()
+        self.manage('claude')
+        self.manage('codex')
+        self.assertEqual(before, (self.home / 'plugin-calls').read_text())
+
+    def test_doctor_rejects_unsupported_codex_plugin_without_changes(self):
+        self.install()
+        path = self.home / '.codex/config.toml'
+        with path.open('a') as stream:
+            stream.write('\n[plugins."pyright-lsp@dotfiles"]\nenabled = true\n')
+        before = self.snapshot()
+        output = self.manage('doctor', expected=1)
+        self.assertIn('pyright-lsp@dotfiles', output)
+        self.assertEqual(before, self.snapshot())
+
     def test_conflicting_marketplace_is_preserved(self):
         self.install()
         path = self.home / '.claude/plugins/known_marketplaces.json'

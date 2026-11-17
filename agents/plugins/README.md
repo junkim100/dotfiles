@@ -4,6 +4,8 @@
 
 Run `bash agents/install.sh` for the complete setup. After that, `bash agents/plugins/install.sh` reconciles packages and client integrations independently. Both support `--dry-run`. Python 3, Node, and npm are required for plugins; the installer provisions missing pnpm and Pyright commands under `~/.local/share/agent-plugins/tools` and links them into `~/.local/bin`, reusing existing commands. Native Claude and Codex CLI installations are handled by the parent agent installer.
 
+After supported replacements are verified, reconciliation removes retired or unsupported native plugins from the dotfiles marketplace and disables stale Codex configuration entries without an installed package. Plugins from other marketplaces and Claude plugin data are preserved. Run the plugin installer after changing the catalog; pulling Git changes alone does not deploy a new package release. The health check reports enabled plugins that the current catalog does not support.
+
 ## Ownership and installation
 
 Verified archives are unpacked into `~/.local/share/agent-plugins/releases/<catalog-digest>/plugins/<name>`. A release contains complete upstream packages, including references, scripts, and assets. The installer checks archive SHA-256 values before extraction, rejects unsafe archive entries, and publishes a release only after validation succeeds. A receipt records hashes of authored files; generated build output may be added without changing those files.

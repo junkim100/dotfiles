@@ -8,19 +8,19 @@ import shutil
 import package_store as packages
 
 
-def codex_enabled(path, plugin_id):
+def codex_enabled_plugins(path):
     if not path.exists():
-        return False
+        return set()
     text = path.read_text()
     try:
         import tomllib
     except ImportError:
         # Older system Pythons can read the explicit plugin tables written by
         # Codex. Unrecognized layouts remain unverified rather than guessed.
-        pattern = r"(?m)^\[plugins\.(['\"])" + re.escape(plugin_id) + r"\1\]\s*\n([^\[]*)"
-        match = re.search(pattern, text)
-        return bool(match and re.search(r"(?m)^enabled\s*=\s*true\s*(?:#.*)?$", match.group(2)))
-    return tomllib.loads(text).get("plugins", {}).get(plugin_id, {}).get("enabled", False)
+        pattern = r"(?m)^\[plugins\.(['\"])([^'\"]+)\1\]\s*\n([^\[]*)"
+        return {match.group(2) for match in re.finditer(pattern, text)
+                if re.search(r"(?m)^enabled\s*=\s*true\s*(?:#.*)?$", match.group(3))}
+    return {name for name, settings in tomllib.loads(text).get("plugins", {}).items() if settings.get("enabled")}
 
 
 def codex_homes():
@@ -93,7 +93,14 @@ def doctor(catalog, root, as_json=False):
         extra = {name for name, enabled in settings.get("enabledPlugins", {}).items() if enabled and name not in managed}
         if extra:
             record("unmanaged Claude plugins", "warn", "Outside the shared catalog: " + ", ".join(sorted(extra)))
+        supported = {p["id"] for p in catalog["plugins"] if p["claude"]}
+        active = {name for name, enabled in settings.get("enabledPlugins", {}).items() if enabled}
+        active.update(name for name, rows in registry.items() if any(row.get("scope") == "user" for row in rows))
+        retired = {name for name in active if name.endswith("@" + catalog["marketplace"]) and name not in supported}
+        record("claude catalog membership", "fail" if retired else "ok", "Retired or unsupported plugins: " + ", ".join(sorted(retired)) if retired else "Only supported catalog plugins installed")
         for plugin in catalog["plugins"]:
+            if not plugin["claude"]:
+                continue
             expected = packages.plugin_version(catalog, plugin)
             rows = registry.get(plugin["id"], [])
             row = next((r for r in rows if r.get("scope") == "user" and r.get("version") == expected), None)
@@ -104,13 +111,17 @@ def doctor(catalog, root, as_json=False):
         record("claude plugins", "fail", str(error))
 
     for home in codex_homes():
+        enabled_plugins = codex_enabled_plugins(home / "config.toml")
+        supported = {p["id"] for p in catalog["plugins"] if p["codex"]}
+        retired = {name for name in enabled_plugins if name.endswith("@" + catalog["marketplace"]) and name not in supported}
+        record(str(home) + " catalog membership", "fail" if retired else "ok", "Retired or unsupported plugins: " + ", ".join(sorted(retired)) if retired else "Only supported catalog plugins enabled")
         for plugin in catalog["plugins"]:
             if not plugin["codex"]:
                 continue
             name = plugin["id"].split("@")[0]
             version = packages.plugin_version(catalog, plugin)
             cache = home / "plugins/cache" / catalog["marketplace"] / name / version
-            enabled = codex_enabled(home / "config.toml", plugin["id"])
+            enabled = plugin["id"] in enabled_plugins
             good = enabled and cache_matches(cache, name)
             record(str(home) + " " + name, "ok" if good else "fail", "Expected " + version)
     for tool in ("claude", "codex", "node", "pnpm", "pyright-langserver"):

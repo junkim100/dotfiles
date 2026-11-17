@@ -197,8 +197,19 @@ def reconcile(agent, catalog, codex_home):
         row = rows.get(plugin["id"], {})
         if plugin[agent] and (not row.get("enabled") or row.get("version") != packages.plugin_version(catalog, plugin)):
             raise ValueError(agent + " does not have the enabled pinned plugin: " + plugin["id"])
-    # Retire only the catalog's known former plugin IDs, after replacements work.
+    # Retire dotfiles-owned plugins and known former IDs only after supported replacements work.
     config = codex_rpc(cli, "config/read", {"includeLayers": False}, env)["config"] if agent == "codex" else None
+    supported = {plugin["id"] for plugin in catalog["plugins"] if plugin[agent]}
+    retired = {plugin_id for plugin_id in rows if plugin_id.endswith("@" + catalog["marketplace"]) and plugin_id not in supported}
+    for plugin_id in sorted(retired):
+        if agent == "claude":
+            call([cli, "plugin", "uninstall", plugin_id, "--scope", "user", "--keep-data"], env)
+        else:
+            call([cli, "plugin", "remove", plugin_id], env)
+    if agent == "codex":
+        for plugin_id, settings in config.get("plugins", {}).items():
+            if plugin_id.endswith("@" + catalog["marketplace"]) and plugin_id not in supported | retired and settings.get("enabled"):
+                set_codex_enabled(cli, plugin_id, False, env)
     for plugin in catalog["plugins"]:
         legacy = plugin["legacy_id"]
         if agent == "claude" and rows.get(legacy, {}).get("enabled"):
