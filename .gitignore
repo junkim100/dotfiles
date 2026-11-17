@@ -6,3 +6,6 @@
 
 # Orca writes this before injecting its agent hooks into settings.json
 agents/claude-code/settings.json.bak
+
+# Python bytecode caches from skill scripts
+__pycache__/
