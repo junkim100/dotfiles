@@ -94,7 +94,6 @@ run_installer "$DOTFILES_DIR/common/tmux/install.sh"
 step "Ghostty"
 run mkdir -p "$HOME/.config/ghostty/themes"
 link_file "$SCRIPT_DIR/ghostty-config" "$HOME/.config/ghostty/config"
-link_file "$SCRIPT_DIR/ghostty-theme-glassy-nord" "$HOME/.config/ghostty/themes/glassy-nord"
 link_file "$DOTFILES_DIR/common/ghostty/themes/everforest-dark.txt" "$HOME/.config/ghostty/themes/everforest-dark.txt"
 # macOS also reads (and "Open Config"/Cmd+, edits) the Application Support path
 run mkdir -p "$HOME/Library/Application Support/com.mitchellh.ghostty"
