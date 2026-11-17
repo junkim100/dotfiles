@@ -40,7 +40,7 @@ jobs:
             echo
             cat report.md
             echo
-            echo "Upgrade deliberately: update the pin in agents/plugins/catalog.json and run agents/plugins/install.sh, bump GRAPHIFY_VERSION in agents/graphify/install.sh, or run \`codex update\` and \`kimi upgrade\` on each machine."
+            echo "Upgrade deliberately: update the pin in agents/plugins/catalog.json and run agents/plugins/install.sh, bump GRAPHIFY_VERSION in agents/graphify/install.sh, run \`kimi upgrade\`, or rerun OpenAI's Codex installer with CODEX_HOME set to ~/.codex on each machine (see scripts/upstream-report)."
           } > body.md
           number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
           if [ -n "$number" ]; then
