@@ -50,7 +50,7 @@ exit 97
 FORBIDDEN
   chmod +x "$preview_bin/$tool"
 done
-installers=(macOS/install.sh ubuntu/install.sh agents/install.sh agents/codex/install.sh agents/claude-code/install.sh agents/plugins/install.sh agents/graphify/install.sh common/tmux/install.sh ubuntu/install_packages.sh ubuntu/setup_conda.sh profiles/backend-ai/install.sh)
+installers=(macOS/install.sh ubuntu/install.sh agents/install.sh agents/codex/install.sh agents/claude-code/install.sh agents/plugins/install.sh agents/graphify/install.sh common/tmux/install.sh ubuntu/install_packages.sh ubuntu/setup_conda.sh)
 for installer in "${installers[@]}"; do
   preview_home=$(mktemp -d "$TEMP_DIR/preview-XXXXXX")
   HOME="$preview_home" PATH="$preview_bin:$PATH" NO_COLOR=1 bash "$DOTFILES_DIR/$installer" --dry-run > "$TEMP_DIR/preview.log" 2>&1 \
@@ -65,14 +65,9 @@ for installer in "${installers[@]}"; do
   [[ -z $(find "$preview_home" -mindepth 1) ]] || fail "$installer changed files while parsing arguments"
 done
 
-# Never replace a real cache directory or overwrite a partial Conda install.
+# Never overwrite a partial Conda install.
 conflict_home="$TEMP_DIR/conflicts"
-mkdir -p "$conflict_home/.cache" "$conflict_home/miniconda3"
-printf 'preserve me\n' > "$conflict_home/.cache/keep"
-if HOME="$conflict_home" bash "$DOTFILES_DIR/profiles/backend-ai/install.sh" --dry-run > "$TEMP_DIR/conflict.log" 2>&1; then
-  fail "Backend.AI would silently replace a real cache directory"
-fi
-[[ $(cat "$conflict_home/.cache/keep") == 'preserve me' ]] || fail "Backend.AI changed existing cache contents"
+mkdir -p "$conflict_home/miniconda3"
 if HOME="$conflict_home" DOTFILES_CONDA_PREFIX="$conflict_home/miniconda3" bash "$DOTFILES_DIR/ubuntu/setup_conda.sh" --dry-run > "$TEMP_DIR/conflict.log" 2>&1; then
   fail "Conda would overwrite a partial installation"
 fi

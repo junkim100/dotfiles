@@ -2,7 +2,7 @@
 
 ## Scope
 
-This repository manages reproducible personal configuration for macOS, Ubuntu, and machine profiles. Prefer explicit symlinks and idempotent installers over generated configuration or hidden migration logic.
+This repository manages reproducible personal configuration for macOS and Ubuntu. Prefer explicit symlinks and idempotent installers over generated configuration or hidden migration logic.
 
 The supported agent CLIs are Claude Code and Codex. Do not add installers, adapters, skill paths, or instructions for other agent CLIs.
 
@@ -13,7 +13,6 @@ The supported agent CLIs are Claude Code and Codex. Do not add installers, adapt
 - `macOS/` owns macOS-specific configuration and installation.
 - `ubuntu/` owns Ubuntu-specific configuration and installation.
 - `common/` owns canonical configuration used by two or more platforms. Platform paths may remain as compatibility symlinks when deployed home-directory links still target them.
-- `profiles/` owns machine-role overlays that reuse a platform configuration, including the Backend.AI Ubuntu profile.
 - `agents/` owns shared personal instructions, custom agent skills, the third-party plugin catalog, and agent installation. `agents/install.sh` installs the shared pieces, runs the Codex and Claude Code installers, reconciles `agents/plugins/catalog.json` for Claude and Codex, then installs Graphify.
 - `agents/claude-code/` owns Claude Code settings, the status line, and its installer. `agents/codex/` owns Codex CLI installation and its integration. Keep application-specific settings and installation here; keep shared instructions and skills at the top of `agents/`.
 - `agents/graphify/` owns the pinned Graphify CLI version and the generated skill it links into both skill discovery paths.
@@ -45,7 +44,6 @@ The supported agent CLIs are Claude Code and Codex. Do not add installers, adapt
 - Graphify is not a catalog plugin: its repository ships no skill file, and its command-line tool generates one. Pin it only through `GRAPHIFY_VERSION` in `agents/graphify/install.sh`, and never run its per-client installer for Claude Code, which writes `~/.claude/CLAUDE.md`.
 - Custom skills synced from claude.ai must also have canonical sources under `agents/skills/`, including their references and scripts. Import authored files without sync manifests or cache state. Disable duplicate synced commands by their `anthropic-skills:<name>` keys in Claude Code's `skillOverrides`; leave third-party synced skills and the application-managed cache alone.
 - Update every installer callsite and README path when moving configuration.
-- Keep profile installers under `profiles/<name>/`; profiles must reuse platform and common configuration instead of duplicating it.
 - Remove obsolete files, paths, symlinks, and documentation after a clean migration.
 - Treat `lazyvim/` as a separate repository. Commit and push changes in `junkim100/lazyvim` first, then update and commit the submodule pointer in this repository.
 - Never make LazyVim edits only in the parent repository because the parent records only the submodule commit.

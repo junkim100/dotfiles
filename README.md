@@ -40,13 +40,6 @@ Safari is included with macOS. The Brewfile manages its Hush, Noir, and Wipr 2 e
 bash "$DOTFILES_DIR/ubuntu/install.sh"
 ```
 
-**Backend.AI profile on Ubuntu:**
-```bash
-bash "$DOTFILES_DIR/profiles/backend-ai/install.sh"
-```
-
-The Backend.AI profile reuses the Ubuntu Conda installer and shared tmux installer. It refuses to replace a real `~/.cache` directory; relocate its contents to the profile's cache destination before using the profile. Existing system tmux installations are reused without requiring a Conda copy.
-
 Ubuntu reports missing apt packages when passwordless sudo is unavailable. It exposes Ubuntu's `batcat` as `~/.local/bin/bat` without renaming the package-owned binary. `nvitop` uses uv, pipx, or a dedicated virtual environment under `~/.local/share/dotfiles/nvitop`, never apt or the system Python environment. The Conda installer supports Linux x86_64 and ARM64 and refuses to overwrite an incomplete installation.
 
 Configuration shared by two or more platforms lives under `common/`. This currently includes tmux, Bat, Ranger, Git defaults, and the Everforest Ghostty theme. Platform Git files include the shared defaults and remain available for platform-specific overrides. Compatibility symlinks at old paths keep existing installations working.

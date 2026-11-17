@@ -82,7 +82,6 @@ check_link_sources agents/codex/install.sh
 check_link_sources agents/install.sh
 check_link_sources agents/plugins/install.sh
 check_link_sources agents/graphify/install.sh
-check_link_sources profiles/backend-ai/install.sh
 
 check_dry_run agents/install.sh
 check_dry_run agents/claude-code/install.sh
@@ -92,7 +91,6 @@ check_dry_run agents/graphify/install.sh
 check_dry_run common/tmux/install.sh
 check_dry_run ubuntu/install_packages.sh
 check_dry_run ubuntu/setup_conda.sh
-check_dry_run profiles/backend-ai/install.sh
 
 bash "$DOTFILES_DIR/scripts/tests/installers.sh"
 bash "$DOTFILES_DIR/scripts/tests/graphify.sh"
@@ -126,10 +124,9 @@ if command -v zsh >/dev/null 2>&1; then
   zsh -n "$DOTFILES_DIR/macOS/.zshrc"
   zsh -n "$DOTFILES_DIR/macOS/.zprofile"
 fi
-bash -n "$DOTFILES_DIR/profiles/backend-ai/.bashrc"
 
 while IFS= read -r installer; do
-  if grep -Eq '\$HOME/dotfiles|~/dotfiles|data00/private/junkim/dotfiles|ubuntu_backend_ai' "$installer"; then
+  if grep -Eq '\$HOME/dotfiles|~/dotfiles' "$installer"; then
     fail "$installer contains a fixed repository path"
   fi
   if grep -Eq '(^|[[:space:]])ln[[:space:]]+-s' "$installer"; then
