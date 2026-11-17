@@ -139,4 +139,6 @@ It also checks every custom skill's front matter against the Agent Skills format
 
 The platform installers set `core.hooksPath` to `scripts/git-hooks`. Its pre-push hook runs `scripts/check`, because every machine fast-forwards to `main` within an hour, and its commit-msg hook applies the dash rule to commit messages. Skip the check once with `git push --no-verify`.
 
-GitHub Actions runs the same check on every push and pull request, defined in `.github/workflows/check.yml`.
+GitHub Actions runs the same check on every push and pull request, and weekly on macOS, defined in `.github/workflows/check.yml`. Dependabot proposes updates to the workflow actions and the `lazyvim` submodule.
+
+`scripts/upstream-report` lists upstream releases newer than the pinned plugin sources and Graphify, and newer than the Claude Code, Codex, and Kimi Code CLIs on this machine. It upgrades nothing. `.github/workflows/upstream.yml` runs it weekly and keeps one open issue up to date when something is newer.

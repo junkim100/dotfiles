@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps actions such as actions/checkout on current major versions.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # Proposes a lazyvim submodule bump when junkim100/lazyvim moves ahead of the recorded commit.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly

@@ -41,6 +41,6 @@ Run `python3 agents/plugins/manage.py doctor`, or add `--json` for structured ou
 
 `python3 agents/plugins/manage.py check` validates the catalog and Claude's tracked enabled-plugin settings. `scripts/check` also runs isolated tests for archive integrity, native installation and reruns, cache independence, failure propagation, local-content protection, and the health check's read-only behavior.
 
-To update a package, review its upstream change, update its full commit and archive checksum in the catalog, run the tests, and rerun `agents/install.sh`. The new catalog digest changes all native package versions, making the selected release explicit. Keep the previous release until the new one is verified. Never copy OAuth grants between agents. Start new sessions after installation so discovery reflects the current packages.
+`scripts/upstream-report` lists upstream commits that touch each plugin's directory since its pinned revision. To update a package, review its upstream change, update its full commit and archive checksum in the catalog, run the tests, and rerun `agents/install.sh`. The new catalog digest changes all native package versions, making the selected release explicit. Keep the previous release until the new one is verified. Never copy OAuth grants between agents. Start new sessions after installation so discovery reflects the current packages.
 
 Upstream reference: [Codex plugin packaging](https://developers.openai.com/plugins/build/plugins).

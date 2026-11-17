@@ -3,6 +3,10 @@ name: check
 on:
   push:
   pull_request:
+  # A weekly macOS run catches breakage pushed from Linux machines, whose pre-push hook runs the check on Linux only.
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
 
 jobs:
   check:
@@ -10,12 +14,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # scripts/check skips its zsh, tmux, and jq assertions when the binary is absent,
-      # so install them to keep CI coverage equal to a local run.
+      # scripts/check skips its zsh, tmux, and jq assertions when the binary is absent, so install them to keep CI coverage equal to a local run.
       - name: Install validation dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh tmux jq
+
+      - name: Run repository check
+        run: ./scripts/check
+
+  # macOS minutes count ten times against a private repository's Actions allowance, so this runs weekly and on demand instead of on every push. The pre-push hook already runs the check on the Mac before each push from it.
+  check-macos:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install validation dependencies
+        run: brew install tmux jq
 
       - name: Run repository check
         run: ./scripts/check

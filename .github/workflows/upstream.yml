@@ -1,0 +1,50 @@
+name: upstream
+
+# Weekly report of upstream releases newer than the pinned plugins, Graphify, and the agent CLIs. It opens or updates one issue when something is newer and never upgrades anything.
+on:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Report upstream versions
+        id: report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          scripts/upstream-report --markdown > report.md
+          status=$?
+          set -e
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          [ "$status" -ne 1 ] || { echo "A source could not be read; see the summary." >&2; exit 1; }
+
+      - name: Open or update the upstream issue
+        if: steps.report.outputs.status == '3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Upstream updates available"
+          {
+            echo "The weekly upstream report found newer versions. Nothing was upgraded."
+            echo
+            cat report.md
+            echo
+            echo "Upgrade deliberately: update the pin in agents/plugins/catalog.json and run agents/plugins/install.sh, bump GRAPHIFY_VERSION in agents/graphify/install.sh, or run \`codex update\` and \`kimi upgrade\` on each machine."
+          } > body.md
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi

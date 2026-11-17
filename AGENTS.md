@@ -53,6 +53,7 @@ This repository manages reproducible personal configuration for macOS, Ubuntu, a
 ## Verification
 
 - Run `scripts/check` after repository configuration or installer changes. GitHub Actions runs it on every push and pull request, and the tracked pre-push hook in `scripts/git-hooks` runs it before each push. It also lints skill front matter and rejects em and en dashes; list a path in `EXEMPT` in `scripts/tests/prose.py` only when the dash is data, not prose.
+- Use `scripts/upstream-report` to see newer upstream plugin commits, Graphify releases, and agent CLI versions. Upgrading stays a deliberate, reviewed change.
 - Run `bash -n` on every changed shell script. Fragments meant to be sourced carry no shebang, so add them to the explicit syntax checks in `scripts/check`.
 - Run `git diff --cached --check` before committing.
 - Use `realpath` to verify changed live symlink targets.
