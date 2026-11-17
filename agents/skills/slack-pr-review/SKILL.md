@@ -1,10 +1,10 @@
 ---
 name: slack-pr-review
 description: >
-  Watch Slack for messages that ask the user to review a GitHub pull request (an @-mention of the user, or a direct message), review each requested PR with supervised Orca workers (one pr-review worker on Codex for a small PR; the pr-review-orchestrate pipeline with Codex, Claude Code, and Kimi Code reviewers, a Claude Code merge, and a Codex audit for a big one) plus only the review-relevant Slack context, and DM the user from a bot when each review is ready.
-  On the user's reply it posts the review, then tracks the PR until the user approves it: when the author says the comments are addressed (in the request thread, on GitHub, or by re-requesting review), a fix check verifies each comment without a new review round and proposes either an approval with "LGTM!" or follow-up replies and comments, which are posted only after the user replies `post`.
-  One invocation is one idempotent tick, built to repeat under /loop (for example `/loop 10m /slack-pr-review`) or an Orca automation.
-  Use when the user runs /slack-pr-review, or asks to monitor Slack for PR review requests and have them reviewed automatically.
+  Watch Slack for messages asking the user to review a GitHub PR (an @-mention or a direct message), review each PR with supervised Orca workers (one Codex pr-review worker for a small PR; for a big one, the pr-review-orchestrate pipeline with Codex, Claude Code, and Kimi Code reviewers, a Claude Code merge, and a Codex audit) using only the review-relevant Slack context, and DM the user from a bot when each review is ready.
+  On the user's reply it posts the review, then tracks the PR until the user approves it: when the author says the comments are addressed (in the thread, on GitHub, or by re-requesting review), a fix check verifies each comment without a new review round and proposes an "LGTM!" approval or follow-up comments, posted only after the user replies `post`.
+  Each invocation is one idempotent tick for /loop (for example `/loop 10m /slack-pr-review`) or an Orca automation.
+  Use when the user runs /slack-pr-review, or asks to monitor Slack for PR review requests and review them automatically.
 argument-hint: "[since=<YYYY-MM-DD|Nh|now>] [review=<PR URL>] [dry-run]"
 ---
 
