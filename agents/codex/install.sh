@@ -4,7 +4,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 . "$DOTFILES_DIR/scripts/lib/install.sh"
-install_init "Codex CLI and integration" 3 "$@"
+install_init "Codex CLI and integration" 4 "$@"
 
 CODEX_INSTALLER_URL="https://chatgpt.com/codex/install.sh"
 CODEX_BIN_DIR="$HOME/.local/bin"
@@ -64,5 +64,24 @@ elif command -v python3 >/dev/null 2>&1; then
   done
 else
   warn "python3 not found; Codex will not record dispatches until jev-observe is registered."
+fi
+
+# Codex sessions in wbl-eval get the eval wiki index (or a NOT CLONED notice) the way Claude Code does from the repository's SessionStart hook. Orca keeps one Codex home per managed account as well as its runtime home, and each home records hook trust in its own config.toml, so every home gets the entries and the trust.
+step "Eval wiki hooks"
+link_file "$SCRIPT_DIR/eval-wiki-hook" "$HOME/.local/bin/eval-wiki-hook"
+wiki_homes=("${codex_homes[@]}")
+for account_home in "$HOME/Library/Application Support/orca/codex-accounts/"*/home; do
+  [[ -d $account_home ]] || continue
+  case " ${wiki_homes[*]} " in *" $account_home "*) continue ;; esac
+  wiki_homes+=("$account_home")
+done
+if $DRY_RUN; then
+  info "Would register and trust the eval wiki hooks in ${#wiki_homes[@]} Codex home(s)"
+elif command -v python3 >/dev/null 2>&1; then
+  for codex_home in "${wiki_homes[@]}"; do
+    python3 "$SCRIPT_DIR/register-eval-wiki-hook.py" "$codex_home"
+  done
+else
+  warn "python3 not found; Codex sessions in wbl-eval will not see the eval wiki until the hooks are registered."
 fi
 finish
