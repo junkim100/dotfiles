@@ -216,6 +216,22 @@ def reconcile(agent, catalog, codex_home):
             call([cli, "plugin", "disable", legacy, "--scope", "user"], env)
         elif agent == "codex" and config.get("plugins", {}).get(legacy, {}).get("enabled"):
             set_codex_enabled(cli, legacy, False, env)
+    if agent == "codex":
+        hide_exported_skills(cli, catalog, config, env)
+
+
+def hide_exported_skills(cli, catalog, config, env):
+    # Codex loads a plugin's skills from its plugin cache and again from the copies in ~/.agents/skills that other agents need, and lists both. Disable the copies by canonical path, which is how Codex matches them; a name rule would also hide the plugin's own skill, since Codex gives both the plugin's namespace. Rules for older releases are dropped, and every other rule is kept.
+    releases = (packages.store_root() / "releases").resolve()
+    # Codex reports an unset table as null.
+    rules = (config.get("skills") or {}).get("config") or []
+    kept = [rule for rule in rules if not (rule.get("path") and releases in Path(rule["path"]).parents)]
+    wanted = kept + [{"path": path, "enabled": False} for path in packages.exported_skill_documents(catalog)]
+    if wanted == rules:
+        print("[SKIP] codex already hides the exported plugin skill copies", flush=True)
+        return
+    codex_rpc(cli, "config/value/write", {"keyPath": "skills.config", "value": wanted, "mergeStrategy": "replace"}, env)
+    print("[CONFIG] codex hides " + str(len(wanted) - len(kept)) + " exported plugin skill copies", flush=True)
 
 
 def export_skills(catalog):

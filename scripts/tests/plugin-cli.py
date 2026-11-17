@@ -39,6 +39,9 @@ def save():
             text += '[marketplaces.' + name + ']\nsource_type = "local"\nsource = ' + json.dumps(source) + '\n\n'
         for plugin_id, config in codex_plugin_config().items():
             text += '[plugins.' + json.dumps(plugin_id) + ']\nenabled = ' + str(config['enabled']).lower() + '\n\n'
+        for rule in state.get('skills_config', []):
+            selector = 'path' if 'path' in rule else 'name'
+            text += '[[skills.config]]\n' + selector + ' = ' + json.dumps(rule[selector]) + '\nenabled = ' + str(rule['enabled']).lower() + '\n\n'
         (codex_home / 'config.toml').write_text(text)
     else:
         directory = home / '.claude/plugins'
@@ -81,7 +84,9 @@ elif args == ['--version']:
 elif args[:3] == ['plugin', 'marketplace', 'add']:
     mutation()
     path = Path(args[3])
-    manifest = json.loads((path / '.claude-plugin/marketplace.json').read_text())
+    # Codex reads its native marketplace file first, like the real CLI.
+    native = path / '.agents/plugins/marketplace.json'
+    manifest = json.loads((native if agent == 'codex' and native.is_file() else path / '.claude-plugin/marketplace.json').read_text())
     state['marketplaces'][manifest['name']] = str(path)
     save()
 elif args[:2] == ['plugin', 'list']:
@@ -122,11 +127,16 @@ elif agent == 'codex' and args == ['app-server', '--stdio']:
             output({'id': request['id'], 'result': {}})
         elif request['method'] == 'config/read':
             entries = {name: {'source_type': 'local', 'source': path} for name, path in state['marketplaces'].items()}
-            output({'id': request['id'], 'result': {'config': {'marketplaces': entries, 'plugins': codex_plugin_config()}}})
+            # Like the real app-server, report an unset skills table as null.
+            config = {'marketplaces': entries, 'plugins': codex_plugin_config(),
+                      'skills': {'config': state['skills_config']} if state.get('skills_config') else None}
+            output({'id': request['id'], 'result': {'config': config}})
         elif request['method'] == 'config/value/write':
             mutation()
             if request['params']['keyPath'] == 'marketplaces.dotfiles.source':
                 state['marketplaces']['dotfiles'] = request['params']['value']
+            elif request['params']['keyPath'] == 'skills.config' and request['params']['mergeStrategy'] == 'replace':
+                state['skills_config'] = request['params']['value']
             else:
                 plugin_id = re.fullmatch(r'plugins\."([^"]+)"\.enabled', request['params']['keyPath']).group(1)
                 row = next((p for p in state['plugins'] if p['pluginId'] == plugin_id), None)

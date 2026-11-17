@@ -10,8 +10,12 @@ import tempfile
 import urllib.request
 
 
+# Bump when finish_release writes a different layout, so machines build a new release instead of reusing one that lacks the new files. 2 adds the Codex-native marketplace.
+RELEASE_FORMAT = 2
+
+
 def digest(catalog):
-    return hashlib.sha256(json.dumps(catalog, sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256((str(RELEASE_FORMAT) + json.dumps(catalog, sort_keys=True)).encode()).hexdigest()[:16]
 
 
 def store_root():
@@ -28,6 +32,12 @@ def plugin_version(catalog, plugin):
 
 def package_path(catalog, plugin):
     return release_path(catalog) / "plugins" / plugin["id"].split("@")[0]
+
+
+def exported_skill_documents(catalog):
+    # Canonical SKILL.md paths of the plugin skills exported into ~/.agents/skills, for plugins that Codex also installs natively.
+    return sorted(str((package_path(catalog, plugin) / "skills" / skill / "SKILL.md").resolve())
+                  for plugin in catalog["plugins"] if plugin["codex"] for skill in plugin["skills"])
 
 
 def file_hash(path):
@@ -79,7 +89,7 @@ def unpack_package(archive, subdirectory, destination):
 
 
 def finish_release(catalog, directory):
-    entries = []
+    entries, codex_entries = [], []
     for plugin in catalog["plugins"]:
         name = plugin["id"].split("@")[0]
         package = directory / "plugins" / name
@@ -105,10 +115,18 @@ def finish_release(catalog, directory):
             raise ValueError("Upstream MCP configuration is missing: " + name)
         entries.append({"name": name, "source": "./plugins/" + name,
                         "version": manifest["version"], "description": manifest.get("description", name)})
+        if plugin.get("codex"):
+            codex_entries.append({"name": name, "source": {"source": "local", "path": "./plugins/" + name},
+                                  "version": manifest["version"], "description": manifest.get("description", name)})
     marketplace = directory / ".claude-plugin/marketplace.json"
     marketplace.parent.mkdir(parents=True, exist_ok=True)
     marketplace.write_text(json.dumps({"name": catalog["marketplace"], "owner": {"name": "dotfiles"},
                                       "plugins": entries}, indent=2) + "\n")
+    # Codex reads its own marketplace file before Claude's, which it accepts only as a compatibility fallback. List only the plugins the catalog supports there.
+    codex_marketplace = directory / ".agents/plugins/marketplace.json"
+    codex_marketplace.parent.mkdir(parents=True, exist_ok=True)
+    codex_marketplace.write_text(json.dumps({"name": catalog["marketplace"], "interface": {"displayName": "Dotfiles"},
+                                            "plugins": codex_entries}, indent=2) + "\n")
     files = {str(p.relative_to(directory)): file_hash(p) for p in directory.rglob("*") if p.is_file()}
     (directory / "receipt.json").write_text(json.dumps({"catalog": catalog, "files": files}, indent=2) + "\n")
 

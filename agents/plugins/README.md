@@ -14,7 +14,9 @@ Verified archives are unpacked into `~/.local/share/agent-plugins/releases/<cata
 
 Native manifest versions include the catalog digest. This keeps package selection consistent across Claude Code, the normal Codex home, a custom `CODEX_HOME`, and Orca's managed Codex home. Installation reuses the selected release and matching native plugins. Changing reviewed pins in the catalog selects a new release; an ordinary rerun does not upgrade upstream versions.
 
-Packaging normalizes native manifest versions before recording file hashes. This adjustment is explicit and covered by verification.
+Packaging normalizes native manifest versions before recording file hashes. This adjustment is explicit and covered by verification. Each release carries two marketplace files listing the same packages: `.claude-plugin/marketplace.json` for Claude Code and `.agents/plugins/marketplace.json`, the Codex-native format that Codex reads first, with only the plugins the catalog supports there. The upstream plugin manifests stay as published. The release digest includes `RELEASE_FORMAT` from `package_store.py`; bump it when packaging writes a different layout, so machines build a new release instead of reusing one that lacks the change.
+
+Codex loads a plugin's skills from its own plugin cache and would list the copies exported into `~/.agents/skills` a second time. Reconciliation therefore disables those exported copies in each Codex home with `[[skills.config]]` path rules, which match the canonical `SKILL.md` path, and replaces the rules of earlier releases. Other skill rules are kept, and the health check reports a Codex home that would list a plugin skill twice.
 
 The migration accepts the previous dotfiles-managed links into Codex's cache and replaces them with neutral links. After each client's replacements are installed and enabled, the installer disables only the old plugin IDs declared in `legacy_id`. Other marketplaces, plugins, real skill directories, and unrelated symlinks remain untouched. Native CLIs may write local marketplace registration into user settings; machine-specific paths must not be committed.
 

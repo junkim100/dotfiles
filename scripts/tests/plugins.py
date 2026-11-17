@@ -36,7 +36,8 @@ class PluginInstallation(unittest.TestCase):
 
     def run_command(self, args, expected=0, **extra):
         result = subprocess.run(args, env=dict(self.env, **extra), capture_output=True, text=True)
-        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        if expected is not None:
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
     def install(self, expected=0, **extra):
@@ -126,6 +127,32 @@ class PluginInstallation(unittest.TestCase):
         output = self.manage('doctor', expected=1)
         self.assertIn('pyright-lsp@dotfiles', output)
         self.assertEqual(before, self.snapshot())
+
+    def test_codex_hides_exported_plugin_skill_copies_and_keeps_other_rules(self):
+        self.install()
+        path = self.home / '.codex/mock-plugins.json'
+        # Codex loads plugin skills from its own cache, so the copies exported into ~/.agents/skills for other agents must be disabled there.
+        exported = {str((self.home / '.agents/skills' / skill / 'SKILL.md').resolve())
+                    for plugin in CATALOG['plugins'] if plugin['codex'] for skill in plugin['skills']}
+        self.assertTrue(exported)
+        state = json.loads(path.read_text())
+        self.assertEqual(exported, {rule['path'] for rule in state['skills_config'] if not rule['enabled']})
+        stale = str((self.home / '.local/share/agent-plugins/releases').resolve() / '0000000000000000/plugins/slack/skills/block-kit/SKILL.md')
+        state['skills_config'] = [{'name': 'personal', 'enabled': False}, {'path': stale, 'enabled': False}] + state['skills_config']
+        path.write_text(json.dumps(state))
+        self.manage('codex')
+        rules = json.loads(path.read_text())['skills_config']
+        self.assertIn({'name': 'personal', 'enabled': False}, rules)
+        self.assertEqual(exported, {rule['path'] for rule in rules if 'path' in rule})
+
+    def test_doctor_reports_exported_skills_codex_would_list_twice(self):
+        self.install()
+        self.assertNotIn('lists these plugin skills twice', self.manage('doctor', expected=None))
+        config = self.home / '.codex/config.toml'
+        config.write_text(config.read_text().split('[[skills.config]]')[0])
+        output = self.manage('doctor', expected=1)
+        self.assertIn(str(self.home / '.codex') + ' exported skill copies', output)
+        self.assertIn('lists these plugin skills twice', output)
 
     def test_conflicting_marketplace_is_preserved(self):
         self.install()
@@ -229,6 +256,27 @@ class ArchiveIntegrity(unittest.TestCase):
             versions = {json.loads((root / 'plugins/demo' / name).read_text())['version'] for name in ('plugin.json', '.codex-plugin/plugin.json', '.claude-plugin/plugin.json')}
             self.assertEqual(len(versions), 1)
             self.assertTrue(versions.pop().startswith('1.2.3+dotfiles.'))
+
+    def test_codex_marketplace_lists_codex_plugins_at_their_manifest_version(self):
+        catalog = {'marketplace': 'dotfiles', 'plugins': [
+            {'id': 'both@dotfiles', 'version': '1.0.0', 'skills': [], 'codex': True},
+            {'id': 'claude-only@dotfiles', 'version': '1.0.0', 'skills': [], 'codex': False}]}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ('both', 'claude-only'):
+                (root / 'plugins' / name).mkdir(parents=True)
+            packages.finish_release(catalog, root)
+            codex = json.loads((root / '.agents/plugins/marketplace.json').read_text())
+            claude = json.loads((root / '.claude-plugin/marketplace.json').read_text())
+            self.assertEqual(codex['name'], 'dotfiles')
+            self.assertEqual({p['name'] for p in claude['plugins']}, {'both', 'claude-only'})
+            self.assertEqual([p['name'] for p in codex['plugins']], ['both'])
+            entry = codex['plugins'][0]
+            self.assertEqual(entry['source'], {'source': 'local', 'path': './plugins/both'})
+            # Codex names its cache directory after this version, and the doctor expects the pinned one.
+            manifest = json.loads((root / 'plugins/both/.claude-plugin/plugin.json').read_text())
+            self.assertEqual(entry['version'], manifest['version'])
+            self.assertTrue(entry['version'].startswith('1.0.0+dotfiles.'))
 
     def test_download_checks_digest_and_preserves_complete_archive(self):
         content = b'archive fixture'

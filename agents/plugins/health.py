@@ -23,6 +23,17 @@ def codex_enabled_plugins(path):
     return {name for name, settings in tomllib.loads(text).get("plugins", {}).items() if settings.get("enabled")}
 
 
+def codex_disabled_skill_paths(path):
+    try:
+        import tomllib
+    except ImportError:
+        return None
+    if not path.exists():
+        return set()
+    rules = tomllib.loads(path.read_text()).get("skills", {}).get("config", [])
+    return {rule["path"] for rule in rules if rule.get("path") and not rule.get("enabled", True)}
+
+
 def codex_homes():
     import os
     homes = [Path.home() / ".codex"]
@@ -111,6 +122,13 @@ def doctor(catalog, root, as_json=False):
         record("claude plugins", "fail", str(error))
 
     for home in codex_homes():
+        hidden = codex_disabled_skill_paths(home / "config.toml")
+        if hidden is None:
+            record(str(home) + " exported skill copies", "warn", "Python 3.11 or later is needed to read skill rules from config.toml")
+        else:
+            visible = [path for path in packages.exported_skill_documents(catalog) if path not in hidden]
+            record(str(home) + " exported skill copies", "fail" if visible else "ok",
+                   "Codex lists these plugin skills twice: " + ", ".join(visible) if visible else "Hidden from Codex, which loads the plugin copies")
         enabled_plugins = codex_enabled_plugins(home / "config.toml")
         supported = {p["id"] for p in catalog["plugins"] if p["codex"]}
         retired = {name for name in enabled_plugins if name.endswith("@" + catalog["marketplace"]) and name not in supported}
