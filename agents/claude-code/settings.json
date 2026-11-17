@@ -6,7 +6,20 @@
   "model": "opus",
   "skillOverrides": {
     "anthropic-skills:paper-study-notes": "off",
-    "anthropic-skills:conference-paper-review": "off"
+    "anthropic-skills:conference-paper-review": "off",
+    "anthropic-skills:built-in-browser": "off",
+    "anthropic-skills:chrome-browser": "off",
+    "anthropic-skills:computer-use": "off",
+    "anthropic-skills:deep-research": "off",
+    "anthropic-skills:docs": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:google-workspace": "off",
+    "anthropic-skills:import-memory": "off",
+    "anthropic-skills:morning": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:skill-creator": "off",
+    "anthropic-skills:xlsx": "off"
   },
   "hooks": {
     "SessionStart": [
@@ -208,15 +221,13 @@
   },
   "enabledPlugins": {
     "context7@claude-plugins-official": false,
-    "pyright-lsp@claude-plugins-official": false,
     "playwright@claude-plugins-official": false,
     "slack@claude-plugins-official": false,
     "frontend-design@claude-plugins-official": false,
     "frontend-design@dotfiles": true,
     "context7@dotfiles": true,
     "playwright@dotfiles": true,
-    "slack@dotfiles": true,
-    "pyright-lsp@dotfiles": true
+    "slack@dotfiles": true
   },
   "extraKnownMarketplaces": {
     "dotfiles": {

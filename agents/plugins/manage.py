@@ -41,10 +41,13 @@ def read_catalog():
                 raise ValueError("Each plugin must declare support for " + agent)
         if not plugin.get("limitations"):
             raise ValueError("Each plugin must describe its portability: " + name)
-        for skill in plugin["skills"]:
+        for skill in plugin["skills"] + plugin.get("omit_skills", []):
             if skill in skills or not re.fullmatch(r"[a-z0-9-]+", skill):
                 raise ValueError("Duplicate or unsafe skill: " + skill)
             skills.add(skill)
+    for plugin_id in catalog.get("codex_disabled_plugins", []):
+        if not re.fullmatch(r"[a-z0-9-]+@[a-z0-9-]+", plugin_id) or plugin_id.endswith("@" + catalog["marketplace"]):
+            raise ValueError("codex_disabled_plugins lists only plugins from other marketplaces: " + plugin_id)
     return catalog
 
 
@@ -217,6 +220,10 @@ def reconcile(agent, catalog, codex_home):
         elif agent == "codex" and config.get("plugins", {}).get(legacy, {}).get("enabled"):
             set_codex_enabled(cli, legacy, False, env)
     if agent == "codex":
+        # Codex's own bundled plugins that the catalog turns off. A plugin not installed yet gets the setting too, so it starts out disabled.
+        for plugin_id in catalog.get("codex_disabled_plugins", []):
+            if (config.get("plugins") or {}).get(plugin_id, {}).get("enabled") is not False:
+                set_codex_enabled(cli, plugin_id, False, env)
         hide_exported_skills(cli, catalog, config, env)
 
 
@@ -308,7 +315,7 @@ def main():
         binary("node")
         # pnpm 10 also supports existing Node 20 installations; pnpm 11
         # requires Node >=22.13. Reuse newer working commands when present.
-        wanted = {"pnpm": "10.34.6", "pyright-langserver": "1.1.414"}
+        wanted = {"pnpm": "10.34.6"}
         for tool, version in wanted.items():
             try:
                 existing = binary(tool)
@@ -318,10 +325,9 @@ def main():
                 print("[SKIP] " + tool + " already installed: " + existing)
                 continue
             prefix = packages.store_root() / "tools"
-            package = "pyright" if tool == "pyright-langserver" else tool
             call([binary("npm"), "install", "--prefix", str(prefix), "--no-audit", "--no-fund",
-                  "--ignore-scripts", package + "@" + version])
-            for name in (("pyright", "pyright-langserver") if package == "pyright" else ("pnpm", "pnpx")):
+                  "--ignore-scripts", tool + "@" + version])
+            for name in ("pnpm", "pnpx"):
                 call([str(ROOT / "scripts/link-file"), str(prefix / "node_modules/.bin" / name), str(Path.home() / ".local/bin" / name)])
     elif args.action == "prepare":
         packages.prepare(catalog)

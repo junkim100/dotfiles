@@ -68,7 +68,8 @@ if args == ['seed']:
     for plugin in catalog['plugins']:
         package = packages.package_path(catalog, plugin)
         package.mkdir(parents=True)
-        for skill in plugin['skills']:
+        # Upstream also ships the skills the catalog omits; packaging removes them.
+        for skill in plugin['skills'] + plugin.get('omit_skills', []):
             path = package / 'skills' / skill / 'SKILL.md'
             path.parent.mkdir(parents=True)
             path.write_text('---\nname: ' + skill + '\ndescription: Fixture\n---\n')

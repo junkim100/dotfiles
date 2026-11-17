@@ -55,45 +55,31 @@
       "claude": true,
       "codex": true,
       "skills": [
+        "slack-messaging",
+        "slack-search"
+      ],
+      "omit_skills": [
         "block-kit",
         "create-slack-app",
         "slack-api",
         "slack-cli",
         "slack-docs",
-        "slack-messaging",
-        "slack-search",
         "test-slack-app"
       ],
-      "limitations": "Skills are portable; messaging and search need Slack tools connected in the active agent. OAuth grants and app-managed connections are never copied.",
+      "limitations": "Messaging and search skills need Slack tools connected in the active agent. The app-building skills are left out of the release. OAuth grants and app-managed connections are never copied.",
       "legacy_id": "slack@claude-plugins-official",
       "source": "slack",
       "path": ".",
       "version": "1.4.1",
       "mcp": true
-    },
-    {
-      "id": "pyright-lsp@dotfiles",
-      "claude": true,
-      "codex": false,
-      "skills": [],
-      "limitations": "Claude LSP integration. Installing its metadata in another client does not add an LSP tool; use that client's language support or the Pyright CLI.",
-      "legacy_id": "pyright-lsp@claude-plugins-official",
-      "source": "official",
-      "path": "plugins/pyright-lsp",
-      "version": "1.0.0",
-      "lspServers": {
-        "pyright": {
-          "command": "pyright-langserver",
-          "args": [
-            "--stdio"
-          ],
-          "extensionToLanguage": {
-            ".py": "python",
-            ".pyi": "python"
-          }
-        }
-      }
     }
   ],
-  "package_format": 2
+  "package_format": 2,
+  "codex_disabled_plugins": [
+    "documents@openai-primary-runtime",
+    "pdf@openai-primary-runtime",
+    "presentations@openai-primary-runtime",
+    "spreadsheets@openai-primary-runtime",
+    "template-creator@openai-primary-runtime"
+  ]
 }

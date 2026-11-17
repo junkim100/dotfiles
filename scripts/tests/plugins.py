@@ -28,7 +28,7 @@ class PluginInstallation(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.bin = self.home / 'bin'
         self.bin.mkdir()
-        for name in ('claude', 'codex', 'node', 'npm', 'pnpm', 'pyright-langserver'):
+        for name in ('claude', 'codex', 'node', 'npm', 'pnpm'):
             (self.bin / name).symlink_to(ROOT / 'scripts/tests/plugin-cli.py')
         self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + os.pathsep + os.environ['PATH'])
         self.env.pop('CODEX_HOME', None)
@@ -154,6 +154,30 @@ class PluginInstallation(unittest.TestCase):
         self.assertIn(str(self.home / '.codex') + ' exported skill copies', output)
         self.assertIn('lists these plugin skills twice', output)
 
+    def test_codex_turns_off_catalog_disabled_plugins_in_every_home(self):
+        disabled = set(CATALOG['codex_disabled_plugins'])
+        self.assertTrue(disabled)
+        custom = self.home / 'custom-codex'
+        self.install(CODEX_HOME=str(custom))
+        for directory in (self.home / '.codex', custom):
+            state = json.loads((directory / 'mock-plugins.json').read_text())
+            self.assertEqual({plugin_id: {'enabled': False} for plugin_id in disabled},
+                             {k: v for k, v in state.get('config_only_plugins', {}).items() if k in disabled})
+        # A plugin that Codex turns back on is reported, then turned off again.
+        path = self.home / '.codex/mock-plugins.json'
+        state = json.loads(path.read_text())
+        turned_on = sorted(disabled)[0]
+        state['config_only_plugins'][turned_on] = {'enabled': True}
+        path.write_text(json.dumps(state))
+        config = self.home / '.codex/config.toml'
+        table = '[plugins.' + json.dumps(turned_on) + ']\nenabled = '
+        self.assertIn(table + 'false', config.read_text())
+        config.write_text(config.read_text().replace(table + 'false', table + 'true'))
+        output = self.manage('doctor', expected=1)
+        self.assertIn('Turned off in the catalog but enabled: ' + turned_on, output)
+        self.manage('codex')
+        self.assertFalse(json.loads(path.read_text())['config_only_plugins'][turned_on]['enabled'])
+
     def test_conflicting_marketplace_is_preserved(self):
         self.install()
         path = self.home / '.claude/plugins/known_marketplaces.json'
@@ -183,7 +207,7 @@ class PluginInstallation(unittest.TestCase):
         (path / 'SKILL.md').write_text('my local skill')
         self.assertIn('Refusing to replace local content', self.manage('export', expected=1))
         self.assertEqual((path / 'SKILL.md').read_text(), 'my local skill')
-        self.assertFalse((self.home / '.agents/skills/slack-api').exists())
+        self.assertFalse((self.home / '.agents/skills/slack-messaging').exists())
 
     def test_export_retires_links_of_plugins_dropped_from_the_catalog(self):
         self.install()
@@ -220,16 +244,16 @@ class PluginInstallation(unittest.TestCase):
         before = self.snapshot()
         self.manage('doctor')
         self.assertEqual(before, self.snapshot())
-        (self.home / '.agents/skills/slack-api').unlink()
+        (self.home / '.agents/skills/slack-messaging').unlink()
         before = self.snapshot()
-        self.assertIn('[FAIL] .agents slack-api', self.manage('doctor', expected=1))
+        self.assertIn('[FAIL] .agents slack-messaging', self.manage('doctor', expected=1))
         self.assertEqual(before, self.snapshot())
 
     def test_modified_package_rejected_before_export(self):
-        target = self.release() / 'plugins/slack/skills/slack-api/SKILL.md'
+        target = self.release() / 'plugins/slack/skills/slack-messaging/SKILL.md'
         target.write_text('changed upstream instructions')
         self.assertIn('missing or modified', self.manage('export', expected=1))
-        self.assertFalse((self.home / '.agents/skills/slack-api').exists())
+        self.assertFalse((self.home / '.agents/skills/slack-messaging').exists())
 
     def test_doctor_detects_modified_native_cache(self):
         self.install()
@@ -277,6 +301,27 @@ class ArchiveIntegrity(unittest.TestCase):
             manifest = json.loads((root / 'plugins/both/.claude-plugin/plugin.json').read_text())
             self.assertEqual(entry['version'], manifest['version'])
             self.assertTrue(entry['version'].startswith('1.0.0+dotfiles.'))
+
+    def test_omitted_upstream_skills_leave_the_release(self):
+        catalog = {'marketplace': 'dotfiles', 'plugins': [{'id': 'demo@dotfiles', 'version': '1.0.0', 'skills': ['kept'], 'omit_skills': ['dropped']}]}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for skill in ('kept', 'dropped'):
+                path = root / 'plugins/demo/skills' / skill / 'SKILL.md'
+                path.parent.mkdir(parents=True)
+                path.write_text('instructions')
+            packages.finish_release(catalog, root)
+            self.assertTrue((root / 'plugins/demo/skills/kept/SKILL.md').is_file())
+            self.assertFalse((root / 'plugins/demo/skills/dropped').exists())
+            self.assertFalse([name for name in json.loads((root / 'receipt.json').read_text())['files'] if '/dropped/' in name])
+        # A catalog that omits a skill upstream no longer ships is a mistake, not a silent no-op.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / 'plugins/demo/skills/kept/SKILL.md'
+            path.parent.mkdir(parents=True)
+            path.write_text('instructions')
+            with self.assertRaisesRegex(ValueError, 'Omitted upstream skill is missing'):
+                packages.finish_release(catalog, root)
 
     def test_download_checks_digest_and_preserves_complete_archive(self):
         content = b'archive fixture'

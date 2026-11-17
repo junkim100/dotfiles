@@ -2,7 +2,7 @@
 
 `catalog.json` is the source of truth for dotfiles-managed third-party packages, their full upstream commit IDs and archive checksums, and supported clients. Custom authored skills and adapters stay in `agents/skills/`. Source packages, build output, credentials, and native caches stay outside Git.
 
-Run `bash agents/install.sh` for the complete agent setup. After that, `bash agents/plugins/install.sh` reconciles packages and client integrations independently. Both support `--dry-run`. Python 3, Node, and npm are required for plugins; run `macOS/install.sh` first on a new Mac to install the Brewfile, including Node and npm. NVM is optional, and an existing Node installation on PATH is reused. The plugin installer provisions missing pnpm and Pyright commands under `~/.local/share/agent-plugins/tools` and links them into `~/.local/bin`. Native Claude and Codex CLI installations are handled by the parent agent installer.
+Run `bash agents/install.sh` for the complete agent setup. After that, `bash agents/plugins/install.sh` reconciles packages and client integrations independently. Both support `--dry-run`. Python 3, Node, and npm are required for plugins; run `macOS/install.sh` first on a new Mac to install the Brewfile, including Node and npm. NVM is optional, and an existing Node installation on PATH is reused. The plugin installer provisions a missing pnpm command under `~/.local/share/agent-plugins/tools` and links it into `~/.local/bin`. Native Claude and Codex CLI installations are handled by the parent agent installer.
 
 After supported replacements are verified, reconciliation removes retired or unsupported native plugins from the dotfiles marketplace and disables stale Codex configuration entries without an installed package. Plugins from other marketplaces and Claude plugin data are preserved. Run the plugin installer after changing the catalog; pulling Git changes alone does not deploy a new package release. The health check reports enabled plugins that the current catalog does not support.
 
@@ -18,6 +18,8 @@ Packaging normalizes native manifest versions before recording file hashes. This
 
 Codex loads a plugin's skills from its own plugin cache and would list the copies exported into `~/.agents/skills` a second time. Reconciliation therefore disables those exported copies in each Codex home with `[[skills.config]]` path rules, which match the canonical `SKILL.md` path, and replaces the rules of earlier releases. Other skill rules are kept, and the health check reports a Codex home that would list a plugin skill twice.
 
+A plugin's `omit_skills` lists upstream skills to leave out. Packaging deletes them from the release after checking that upstream still ships them, so neither client's native plugin lists them and nothing exports them; the Slack plugin keeps only its messaging and search skills this way. `codex_disabled_plugins` names plugins from other marketplaces, such as OpenAI's bundled document plugins, that reconciliation turns off in every Codex home, including homes where Codex has not installed them yet. The health check reports any of them that is enabled again.
+
 The migration accepts the previous dotfiles-managed links into Codex's cache and replaces them with neutral links. After each client's replacements are installed and enabled, the installer disables only the old plugin IDs declared in `legacy_id`. Other marketplaces, plugins, real skill directories, and unrelated symlinks remain untouched. Native CLIs may write local marketplace registration into user settings; machine-specific paths must not be committed.
 
 ## Support
@@ -28,8 +30,7 @@ The migration accepts the previous dotfiles-managed links into Codex's cache and
 | frontend-design | Native plugin and portable skill | Native plugin and portable skill |
 | Context7 | Native MCP plugin | Native MCP plugin |
 | Playwright | Native MCP plugin | Native MCP plugin |
-| Slack | Native plugin and portable skills | Native plugin and portable skills |
-| Pyright LSP | Native LSP plugin | Pyright CLI |
+| Slack | Native plugin and the messaging and search skills | Native plugin and the messaging and search skills |
 
 Graphify is a pinned command-line tool whose skill is generated at install time, not an upstream plugin package, so [`agents/graphify/install.sh`](../graphify/install.sh) owns it instead of this catalog.
 

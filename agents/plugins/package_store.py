@@ -10,8 +10,8 @@ import tempfile
 import urllib.request
 
 
-# Bump when finish_release writes a different layout, so machines build a new release instead of reusing one that lacks the new files. 2 adds the Codex-native marketplace.
-RELEASE_FORMAT = 2
+# Bump when finish_release writes a different layout, so machines build a new release instead of reusing one that lacks the new files. 2 adds the Codex-native marketplace; 3 leaves out the skills a plugin lists in omit_skills.
+RELEASE_FORMAT = 3
 
 
 def digest(catalog):
@@ -111,6 +111,11 @@ def finish_release(catalog, directory):
         for skill in plugin["skills"]:
             if not (package / "skills" / skill / "SKILL.md").is_file():
                 raise ValueError("Upstream skill is missing: " + name + "/" + skill)
+        # Skills the catalog turns off leave the release entirely, so neither client's native plugin lists them.
+        for skill in plugin.get("omit_skills", []):
+            if not (package / "skills" / skill / "SKILL.md").is_file():
+                raise ValueError("Omitted upstream skill is missing: " + name + "/" + skill)
+            shutil.rmtree(package / "skills" / skill)
         if plugin.get("mcp") and not (package / ".mcp.json").is_file():
             raise ValueError("Upstream MCP configuration is missing: " + name)
         entries.append({"name": name, "source": "./plugins/" + name,

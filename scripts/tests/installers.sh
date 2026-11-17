@@ -230,7 +230,7 @@ CLAUDE
   # The combined entrypoint must reconcile real catalog data with isolated CLIs.
   combined_bin="$TEMP_DIR/combined-bin"
   mkdir -p "$combined_bin" "$combined_home/.local/share/jev-delegation/venv/bin"
-  for tool in claude codex node npm pnpm pyright-langserver; do
+  for tool in claude codex node npm pnpm; do
     ln -s "$DOTFILES_DIR/scripts/tests/plugin-cli.py" "$combined_bin/$tool"
   done
   ln -s "$(command -v python3)" "$combined_bin/python3"

@@ -133,6 +133,8 @@ def doctor(catalog, root, as_json=False):
         supported = {p["id"] for p in catalog["plugins"] if p["codex"]}
         retired = {name for name in enabled_plugins if name.endswith("@" + catalog["marketplace"]) and name not in supported}
         record(str(home) + " catalog membership", "fail" if retired else "ok", "Retired or unsupported plugins: " + ", ".join(sorted(retired)) if retired else "Only supported catalog plugins enabled")
+        unwanted = sorted(enabled_plugins & set(catalog.get("codex_disabled_plugins", [])))
+        record(str(home) + " disabled plugins", "fail" if unwanted else "ok", "Turned off in the catalog but enabled: " + ", ".join(unwanted) if unwanted else "Catalog-disabled plugins are off")
         for plugin in catalog["plugins"]:
             if not plugin["codex"]:
                 continue
@@ -142,10 +144,10 @@ def doctor(catalog, root, as_json=False):
             enabled = plugin["id"] in enabled_plugins
             good = enabled and cache_matches(cache, name)
             record(str(home) + " " + name, "ok" if good else "fail", "Expected " + version)
-    for tool in ("claude", "codex", "node", "pnpm", "pyright-langserver"):
+    for tool in ("claude", "codex", "node", "pnpm"):
         found = shutil.which(tool) or (str(Path.home() / ".local/bin" / tool) if (Path.home() / ".local/bin" / tool).is_file() else None)
         record("dependency " + tool, "ok" if found else "warn", found or "Not installed or not on PATH")
-    record("runtime limits", "info", "Other agents need MCP adapters; Pyright LSP is host-specific. OAuth grants and browser/model execution are not tested by this read-only check.")
+    record("runtime limits", "info", "OAuth grants and browser/model execution are not tested by this read-only check.")
     report = {"healthy": not any(c["status"] == "fail" for c in checks), "checks": checks}
     if as_json:
         print(json.dumps(report, indent=2))
