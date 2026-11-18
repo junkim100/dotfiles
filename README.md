@@ -84,7 +84,7 @@ Claude Code 2.1.285 or later is required. Project instructions are configured to
 bash "$DOTFILES_DIR/agents/claude-code/install.sh"
 ```
 
-`agents/claude-code/` owns Claude Code settings, the status line, and installation. Its installer links the shared rules and canonical skills, preserving machine-local skills. The standalone Codex installer is `agents/codex/install.sh`; use `agents/install.sh` for the complete shared setup.
+`agents/claude-code/` owns Claude Code settings, the status line, and installation. Its installer links the shared rules and canonical skills, preserving machine-local skills. It merges the shared settings in `settings.json` into `~/.claude/settings.json` with `merge-settings.py` instead of linking the file, because Claude Code, Orca, and the plugin installer write machine-specific entries there, such as the model chosen with `/model`, Orca's hooks, and the local plugin marketplace path. Through a link, each of those writes would modify the checkout and stop the background pull. Tracked values win on every run, entries the repository never set stay, and an entry removed from the tracked file is removed from the live one unless it was changed there. Edit the tracked file and rerun the installer to change a shared setting. The standalone Codex installer is `agents/codex/install.sh`; use `agents/install.sh` for the complete shared setup.
 
 ```text
 agents/
@@ -100,6 +100,7 @@ agents/
 ├── jev-delegation/
 ├── claude-code/
 │   ├── install.sh
+│   ├── merge-settings.py
 │   ├── settings.json
 │   └── statusline-command.sh
 └── codex/

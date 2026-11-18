@@ -96,6 +96,7 @@ bash "$DOTFILES_DIR/scripts/tests/installers.sh"
 bash "$DOTFILES_DIR/scripts/tests/graphify.sh"
 python3 "$DOTFILES_DIR/agents/plugins/manage.py" check
 python3 "$DOTFILES_DIR/scripts/tests/plugins.py"
+python3 "$DOTFILES_DIR/scripts/tests/claude-settings.py"
 python3 "$DOTFILES_DIR/scripts/tests/skills.py"
 python3 "$DOTFILES_DIR/scripts/tests/prose.py"
 

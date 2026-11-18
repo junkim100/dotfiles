@@ -75,7 +75,13 @@ fi
 
 step "Configuration"
 link_file "$DOTFILES_DIR/agents/AGENTS.md" "$HOME/.claude/rules/agents.md"
-link_file "$SCRIPT_DIR/settings.json" "$HOME/.claude/settings.json"
+# Claude Code, Orca, and the plugin installer write machine-specific entries to the live settings, so merge the tracked ones into a real file instead of linking it.
+if $DRY_RUN; then
+  info "Would merge $SCRIPT_DIR/settings.json into $HOME/.claude/settings.json."
+else
+  require_commands python3
+  python3 "$SCRIPT_DIR/merge-settings.py" "$SCRIPT_DIR/settings.json" "$HOME/.claude/settings.json"
+fi
 link_file "$SCRIPT_DIR/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
 if $remove_legacy_instructions; then
   run rm -- "$legacy_instructions"

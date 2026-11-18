@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Keep application home overrides inside the isolated fixtures.
-unset CODEX_HOME
+unset CODEX_HOME XDG_STATE_HOME
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -195,6 +195,7 @@ if command -v jq >/dev/null 2>&1; then
   claude_home="$TEMP_DIR/claude-home"
   mkdir -p "$claude_bin" "$claude_home"
   ln -s "$(command -v jq)" "$claude_bin/jq"
+  ln -s "$(command -v python3)" "$claude_bin/python3"
   cat > "$claude_bin/claude" <<'CLAUDE'
 #!/bin/sh
 case "$*" in
@@ -212,6 +213,8 @@ CLAUDE
   done
   [[ ! -e $claude_home/claude-mutations && ! -e $claude_home/downloads ]] || fail "Claude installer reinstalled existing tools or plugins"
   [[ ! -e $claude_home/.claude/skills/pr && ! -L $claude_home/.claude/skills/pr ]] || fail "Claude installer still links the retired pr alias"
+  [[ -f $claude_home/.claude/settings.json && ! -L $claude_home/.claude/settings.json ]] || fail "Claude settings are not a real file"
+  [[ $(jq -r '.statusLine.command' "$claude_home/.claude/settings.json") == "$(jq -r '.statusLine.command' "$DOTFILES_DIR/agents/claude-code/settings.json")" ]] || fail "Claude settings were not merged"
 
   # Exercise the combined installer against dangling links left by a git pull.
   combined_home="$TEMP_DIR/combined-home"
@@ -246,7 +249,7 @@ CLAUDE
   for installed in "$combined_home/.codex/AGENTS.md" "$custom_codex_home/AGENTS.md" "$orca_home/AGENTS.md" "$combined_home/.claude/rules/agents.md"; do
     [[ $(readlink "$installed") == "$DOTFILES_DIR/agents/AGENTS.md" ]] || fail "global instructions do not share one source: $installed"
   done
-  [[ $(readlink "$combined_home/.claude/settings.json") == "$DOTFILES_DIR/agents/claude-code/settings.json" ]] || fail "Claude settings link was not migrated"
+  [[ -f $combined_home/.claude/settings.json && ! -L $combined_home/.claude/settings.json ]] || fail "Claude settings link was not replaced with a real file"
   [[ $(readlink "$combined_home/.claude/statusline-command.sh") == "$DOTFILES_DIR/agents/claude-code/statusline-command.sh" ]] || fail "Claude status line link was not migrated"
   [[ $(jq -r '.pluginConfigs["cc-plugin-agents-md@builtin"].options.instructionFiles' "$combined_home/.claude/settings.json") == claude-md-and-agents-md ]] || fail "Claude settings do not enable AGENTS.md alongside project instructions"
   [[ $(cat "$combined_home/.agents/skills/local-skill/SKILL.md") == 'shared local skill' ]] || fail "combined installer changed a shared local skill"
