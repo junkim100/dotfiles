@@ -49,7 +49,7 @@ if [[ -f $GRAPHIFY_SKILL/SKILL.md && -f $GRAPHIFY_SKILL/.graphify_version \
   skip "Graphify skill $GRAPHIFY_VERSION already generated: $GRAPHIFY_SKILL"
   skill_ready=true
 elif $DRY_RUN; then
-  info "Would generate the Graphify skill in $GRAPHIFY_STORE and link it into ~/.agents/skills and ~/.claude/skills."
+  info "Would generate the Graphify skill in $GRAPHIFY_STORE and link it into ~/.agents/skills, ~/.claude/skills, and ~/.gemini/config/skills."
 elif $graphify_ready; then
   run mkdir -p "$GRAPHIFY_STORE"
   info "Generating the Graphify skill in $GRAPHIFY_STORE"
@@ -60,12 +60,14 @@ else
   warn "Graphify skill not generated because Graphify $GRAPHIFY_VERSION is unavailable."
 fi
 if $skill_ready; then
-  # Check both destinations before linking either, so a local skill directory leaves both discovery paths untouched.
-  for destination in "$HOME/.agents/skills/graphify" "$HOME/.claude/skills/graphify"; do
+  # Check every destination before linking any, so a local skill directory leaves all three discovery paths untouched.
+  destinations=("$HOME/.agents/skills/graphify" "$HOME/.claude/skills/graphify" "$HOME/.gemini/config/skills/graphify")
+  for destination in "${destinations[@]}"; do
     [[ ! -d $destination || -L $destination ]] || die "Refusing to replace local content: $destination"
   done
-  link_file "$GRAPHIFY_SKILL" "$HOME/.agents/skills/graphify"
-  link_file "$GRAPHIFY_SKILL" "$HOME/.claude/skills/graphify"
+  for destination in "${destinations[@]}"; do
+    link_file "$GRAPHIFY_SKILL" "$destination"
+  done
 fi
 info "Per-project Graphify hooks and instruction-file sections are not installed. Run graphify in a project yourself when you want them."
 finish

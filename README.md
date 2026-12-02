@@ -1,6 +1,6 @@
 # Dotfiles
 
-Personal dotfiles and configuration scripts for macOS, Ubuntu, LazyVim, Claude Code, and Codex.
+Personal dotfiles and configuration scripts for macOS, Ubuntu, LazyVim, Claude Code, Codex, and Antigravity CLI (`agy`).
 
 ## Setup
 
@@ -54,18 +54,18 @@ bash "$DOTFILES_DIR/lazyvim/install.sh"
 
 The configuration lives in [`junkim100/lazyvim`](https://github.com/junkim100/lazyvim) and is pinned here as a Git submodule. Its installer links the checkout to `~/.config/nvim`, installs the pinned Neovim release, and restores exact plugin commits from `lazy-lock.json`.
 
-**Agents (Codex CLI, Claude Code, and shared skills):**
+**Agents (Codex CLI, Claude Code, agy, and shared skills):**
 ```bash
 bash "$DOTFILES_DIR/agents/install.sh"
 ```
 
-The agent installer sets up shared skills and the delegation gate, runs `agents/codex/install.sh` and `agents/claude-code/install.sh`, then installs the shared plugin catalog with `agents/plugins/install.sh` and Graphify with `agents/graphify/install.sh`. It installs [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) when missing, using OpenAI's native installer non-interactively with `curl` or `wget` on macOS and Linux. The macOS Brewfile leaves Codex installation to this installer. New Codex installations go into `~/.local/bin`; existing installations on `PATH` or at `~/.local/bin/codex`, including Homebrew installations, are reused without upgrading them. The platform shell configurations already add `~/.local/bin` to `PATH`; the installer prints a reminder when needed. Use `--dry-run` to preview installation and skill links without downloading or changing anything.
+The agent installer sets up shared skills and the delegation gate, runs `agents/codex/install.sh`, `agents/claude-code/install.sh`, and `agents/agy/install.sh`, then installs the shared plugin catalog with `agents/plugins/install.sh` and Graphify with `agents/graphify/install.sh`. It installs [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) when missing, using OpenAI's native installer non-interactively with `curl` or `wget` on macOS and Linux. The macOS Brewfile leaves Codex installation to this installer. New Codex installations go into `~/.local/bin`; existing installations on `PATH` or at `~/.local/bin/codex`, including Homebrew installations, are reused without upgrading them. The platform shell configurations already add `~/.local/bin` to `PATH`; the installer prints a reminder when needed. Use `--dry-run` to preview installation and skill links without downloading or changing anything.
 
-Custom authored skills live under `agents/skills/`, including `conference-paper-review`, `doubt-driven-development`, `eval-weekly`, `interview`, `notion-writing`, `paper-study-notes`, `pr-review`, `pr-review-orchestrate`, `slack-pr-review`, `quiz`, and `test-audit`. `scripts/pr-review-dashboard` opens the terminal dashboard for the `slack-pr-review` loop (run it from the dotfiles folder, or with `--once` for a plain-text snapshot). The agent installer links each skill into `~/.agents/skills`, which Codex discovers directly, leaving room for machine-local skills in the same directory. The Claude Code installer links the same skill directories directly into `~/.claude/skills`.
+Custom authored skills live under `agents/skills/`, including `conference-paper-review`, `doubt-driven-development`, `eval-weekly`, `interview`, `notion-writing`, `paper-study-notes`, `pr-review`, `pr-review-orchestrate`, `slack-pr-review`, `quiz`, and `test-audit`. `scripts/pr-review-dashboard` opens the terminal dashboard for the `slack-pr-review` loop (run it from the dotfiles folder, or with `--once` for a plain-text snapshot). The agent installer links each skill into `~/.agents/skills`, which Codex discovers directly, leaving room for machine-local skills in the same directory. The Claude Code installer links the same skill directories directly into `~/.claude/skills`, and the agy installer into `~/.gemini/config/skills`.
 
 Third-party plugins are declared once in [`agents/plugins/catalog.json`](agents/plugins/catalog.json). The shared installer verifies pinned upstream archives, stores complete packages under `~/.local/share/agent-plugins`, and configures the same local marketplace for Claude and Codex. Portable skills in both discovery directories point directly to those neutral packages. Run `python3 agents/plugins/manage.py doctor` for a read-only runtime health check. frontend-design, Context7, Playwright, and Slack are covered. The catalog also leaves Slack's app-building skills out of the release and turns off OpenAI's document plugins in Codex. See the [support matrix and update workflow](agents/plugins/README.md) for per-agent runtime requirements and authentication limits. This shared inventory covers dotfiles-managed capabilities; application-managed connectors and synced caches keep their own lifecycle.
 
-[Graphify](https://github.com/Graphify-Labs/graphify) builds a queryable code graph with tree-sitter and no model. `agents/graphify/install.sh` pins one version of its CLI with `uv tool install`, replacing any other installed version, and skips with a warning when `uv` is missing. It generates Graphify's cross-agent skill once under `~/.local/share/agent-plugins/graphify/<version>` and links that copy into `~/.agents/skills` and `~/.claude/skills`. Graphify's own per-client installer is not used because it also writes `~/.claude/CLAUDE.md`, and per-project hooks and instruction-file sections are left for you to add in a project when you want them. Raise `GRAPHIFY_VERSION` in the installer to upgrade.
+[Graphify](https://github.com/Graphify-Labs/graphify) builds a queryable code graph with tree-sitter and no model. `agents/graphify/install.sh` pins one version of its CLI with `uv tool install`, replacing any other installed version, and skips with a warning when `uv` is missing. It generates Graphify's cross-agent skill once under `~/.local/share/agent-plugins/graphify/<version>` and links that copy into `~/.agents/skills`, `~/.claude/skills`, and `~/.gemini/config/skills`. Graphify's own per-client installer is not used because it also writes `~/.claude/CLAUDE.md`, and per-project hooks and instruction-file sections are left for you to add in a project when you want them. Raise `GRAPHIFY_VERSION` in the installer to upgrade.
 
 `doubt-driven-development` checks consequential assumptions with focused reproductions, fixtures, or source traces before relying on them. The shared global instructions require automatic use when a wrong assumption could invalidate results, lose data, waste an expensive run, or cause substantial rework. It reuses existing verification and does not initiate reviewer orchestration. The skill is a lightweight adaptation of [Addy Osmani's workflow](https://github.com/addyosmani/agent-skills/blob/main/skills/doubt-driven-development/SKILL.md).
 
@@ -73,11 +73,18 @@ Third-party plugins are declared once in [`agents/plugins/catalog.json`](agents/
 
 `test-audit` is a portable adaptation of OpenClaw's test-quality skill. It applies lightweight checks when writing, modifying, or reviewing tests, and reserves broader audits for requests that include that scope. Its description supports automatic selection, reinforced by a rule in `agents/AGENTS.md`. Future agents can use the same skill through a supported discovery path; agents with different locations need an installer link, and those with separate global instructions need an equivalent rule for explicit automatic-use guidance.
 
-`agents/AGENTS.md` is the single source of personal instructions for Claude Code and Codex, including skill rules, writing preferences, and the delegation gate. The Codex installer links it into `~/.codex/AGENTS.md`, a custom `CODEX_HOME` when set, and Orca's managed Codex home when present. The Claude Code installer links it into `~/.claude/rules/agents.md`, which loads across projects without a `CLAUDE.md`. The repository root `AGENTS.md` separately describes how to maintain dotfiles.
+`agents/AGENTS.md` is the single source of personal instructions for Claude Code, Codex, and agy, including skill rules, writing preferences, and the delegation gate. The Codex installer links it into `~/.codex/AGENTS.md`, a custom `CODEX_HOME` when set, and Orca's managed Codex home when present. The Claude Code installer links it into `~/.claude/rules/agents.md`, which loads across projects without a `CLAUDE.md`. The agy installer links it into `~/.gemini/AGENTS.md`, agy's global rules file. The repository root `AGENTS.md` separately describes how to maintain dotfiles.
 
 Claude Code 2.1.285 or later is required. Project instructions are configured to include `AGENTS.md` even in repositories that also contain Claude-specific instruction files. The installer reports an older CLI and asks you to run `claude update`; it does not upgrade an existing installation implicitly. No `CLAUDE.md` files or compatibility skill directories are maintained here. The installer removes only the former dotfiles-managed `~/.claude/CLAUDE.md` link after linking the shared rules; it refuses to discard independently authored instructions. See [Claude Code instruction discovery](https://code.claude.com/docs/en/memory#agentsmd) and [global rules](https://code.claude.com/docs/en/memory#user-level-rules).
 
 `agents/jev-delegation/` holds the delegation gate that Orca agents consult before creating or requesting another worker. The installer links the script to `~/.local/bin/jev-delegation` and its protocol and dispatch snippet to `~/.local/share/jev-delegation/`, then creates a virtual environment there from `requirements.txt`. The gate needs a [TypeSafe](https://typesafe.ai) API key in `~/.config/typesafe/api_key` or `TYPESAFE_API_KEY`; the installer warns when neither is present. Without the environment or the key the command still runs and fails closed to `FLAT`, so a broken installation keeps work flat rather than fanning out unchecked. A companion observer, `jev-observe`, is registered as a `PreToolUse` hook in Claude Code's `settings.json` and merged into each Codex `hooks.json`; it records every `worker-start` and whether the gate had been consulted to `~/.local/share/jev-delegation/dispatches.jsonl`. It only observes, never blocks, and always exits zero, because a stalled hook costs a run while a lost audit line costs nothing.
+
+**Antigravity CLI (agy):**
+```bash
+bash "$DOTFILES_DIR/agents/agy/install.sh"
+```
+
+`agents/agy/` installs [Antigravity CLI](https://antigravity.google/docs/cli/reference) when `agy` is missing. It reads Google's release manifest for the platform, verifies the archive's SHA-512, and installs the binary into `~/.local/bin/agy`. Google's own install script is not used because it runs `agy install`, which edits shell profiles that this repository links. An existing `agy` is reused because it updates itself in the background. The installer links `agents/AGENTS.md` into `~/.gemini/AGENTS.md` and the custom skills into `~/.gemini/config/skills`, which the CLI and the Antigravity app share. It refuses to replace a hand-written `~/.gemini/AGENTS.md`; move those rules into `agents/AGENTS.md` or `~/.gemini/config/rules` first. The plugin catalog covers Claude Code and Codex only, so its plugins, MCP servers, and hooks are not set up for agy. Run `agy` once to sign in with Google.
 
 **Claude Code:**
 ```bash
@@ -98,6 +105,8 @@ agents/
 │   ├── package_store.py
 │   └── health.py
 ├── jev-delegation/
+├── agy/
+│   └── install.sh
 ├── claude-code/
 │   ├── install.sh
 │   ├── merge-settings.py

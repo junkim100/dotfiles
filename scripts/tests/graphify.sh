@@ -67,6 +67,7 @@ seed_cli() {
 assert_unlinked() {
   [[ ! -e $1/.agents/skills/graphify && ! -L $1/.agents/skills/graphify ]] || fail "$2 linked the shared skill"
   [[ ! -e $1/.claude/skills/graphify && ! -L $1/.claude/skills/graphify ]] || fail "$2 linked the Claude skill"
+  [[ ! -e $1/.gemini/config/skills/graphify && ! -L $1/.gemini/config/skills/graphify ]] || fail "$2 linked the agy skill"
 }
 
 # A preview on a fresh machine runs nothing and writes nothing.
@@ -76,7 +77,7 @@ HOME="$home" PATH="$test_bin" bash "$INSTALLER" --dry-run > "$TEMP_DIR/run.log" 
   || { cat "$TEMP_DIR/run.log"; fail "fresh dry run failed"; }
 [[ -z $(find "$home" -mindepth 1) ]] || fail "dry run ran a tool or changed files"
 
-# A fresh install pins the CLI, generates the skill once, and links one copy into both discovery paths.
+# A fresh install pins the CLI, generates the skill once, and links one copy into every discovery path.
 store="$home/.local/share/agent-plugins/graphify/$PIN"
 for attempt in 1 2; do
   HOME="$home" PATH="$test_bin" bash "$INSTALLER" > "$TEMP_DIR/run.log" 2>&1 \
@@ -85,7 +86,7 @@ done
 [[ $(grep -c '^tool install' "$home/uv-calls") == 1 && $(grep '^tool install' "$home/uv-calls") == "$install_call" ]] \
   || fail "expected exactly one pinned uv install, got: $(cat "$home/uv-calls")"
 [[ $(cat "$home/skill-generations") == "$store" ]] || fail "skill was not generated exactly once in the neutral store"
-for discovery in .agents .claude; do
+for discovery in .agents .claude .gemini/config; do
   [[ $(readlink "$home/$discovery/skills/graphify") == "$store/.agents/skills/graphify" ]] || fail "$discovery does not link the stored skill"
   [[ $(cat "$home/$discovery/skills/graphify/SKILL.md") == 'generated instructions' ]] || fail "$discovery skill is unreadable"
 done
@@ -125,16 +126,18 @@ for failure in install version skill; do
   assert_unlinked "$failed_home" "a failed $failure"
 done
 
-# A local skill directory in either discovery path is preserved, and neither path is linked.
+# A local skill directory in any discovery path is preserved, and no path is linked. It sits in the last path the installer links, so linking before checking every path would fail here.
 local_home="$TEMP_DIR/local-skill"
 seed_cli "$local_home" "$PIN"
-mkdir -p "$local_home/.claude/skills/graphify"
-printf 'my local skill\n' > "$local_home/.claude/skills/graphify/SKILL.md"
+mkdir -p "$local_home/.gemini/config/skills/graphify"
+printf 'my local skill\n' > "$local_home/.gemini/config/skills/graphify/SKILL.md"
 if HOME="$local_home" PATH="$test_bin" bash "$INSTALLER" > "$TEMP_DIR/run.log" 2>&1; then
   fail "installer replaced a local skill directory"
 fi
 grep -q 'Refusing to replace local content' "$TEMP_DIR/run.log" || fail "local skill directory failed for an unrelated reason"
-[[ $(cat "$local_home/.claude/skills/graphify/SKILL.md") == 'my local skill' ]] || fail "local skill directory changed"
-[[ ! -e $local_home/.agents/skills/graphify && ! -L $local_home/.agents/skills/graphify ]] || fail "shared skill was linked despite the conflict"
+[[ $(cat "$local_home/.gemini/config/skills/graphify/SKILL.md") == 'my local skill' ]] || fail "local skill directory changed"
+for discovery in .agents .claude; do
+  [[ ! -e $local_home/$discovery/skills/graphify && ! -L $local_home/$discovery/skills/graphify ]] || fail "$discovery skill was linked despite the conflict"
+done
 
 echo 'Graphify installer checks passed'

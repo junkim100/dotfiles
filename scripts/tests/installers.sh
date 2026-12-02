@@ -42,7 +42,7 @@ grep -q '\[FAIL\].*Download probe.*exit 7' "$TEMP_DIR/failure.log" || fail "fail
 # These commands must never execute in a preview, including nested installers.
 preview_bin="$TEMP_DIR/preview-bin"
 mkdir -p "$preview_bin"
-for tool in curl wget brew apt-get sudo git claude codex gh conda nvitop uv graphify pipx tmux tic; do
+for tool in curl wget brew apt-get sudo git claude codex agy gh conda nvitop uv graphify pipx tmux tic; do
   cat > "$preview_bin/$tool" <<'FORBIDDEN'
 #!/bin/sh
 printf 'unexpected command\n' >> "$HOME/unexpected-command"
@@ -50,7 +50,7 @@ exit 97
 FORBIDDEN
   chmod +x "$preview_bin/$tool"
 done
-installers=(macOS/install.sh ubuntu/install.sh agents/install.sh agents/codex/install.sh agents/claude-code/install.sh agents/plugins/install.sh agents/graphify/install.sh common/tmux/install.sh ubuntu/install_packages.sh ubuntu/setup_conda.sh)
+installers=(macOS/install.sh ubuntu/install.sh agents/install.sh agents/codex/install.sh agents/claude-code/install.sh agents/agy/install.sh agents/plugins/install.sh agents/graphify/install.sh common/tmux/install.sh ubuntu/install_packages.sh ubuntu/setup_conda.sh)
 for installer in "${installers[@]}"; do
   preview_home=$(mktemp -d "$TEMP_DIR/preview-XXXXXX")
   HOME="$preview_home" PATH="$preview_bin:$PATH" NO_COLOR=1 bash "$DOTFILES_DIR/$installer" --dry-run > "$TEMP_DIR/preview.log" 2>&1 \
@@ -131,6 +131,70 @@ for failure in download install; do
     [[ ! -e $failed_home/installer-ran ]] || fail "agent installer executed an incomplete download"
   fi
 done
+
+# Exercise agy installation against a fake release server. The manifest names an archive and its SHA-512 the way Google's server does, and nothing reaches the network.
+agy_bin="$TEMP_DIR/agy-bin"
+agy_fixture="$TEMP_DIR/agy-fixture"
+mkdir -p "$agy_bin" "$agy_fixture"
+for tool in bash sh dirname basename mkdir readlink ln rm mktemp cat chmod cp mv python3 tar gzip uname; do
+  ln -s "$(command -v "$tool")" "$agy_bin/$tool"
+done
+printf '#!/bin/sh\nprintf "agy fixture\\n"\n' > "$agy_fixture/antigravity"
+chmod +x "$agy_fixture/antigravity"
+export AGY_TEST_ARCHIVE="$TEMP_DIR/agy.tar.gz"
+tar -czf "$AGY_TEST_ARCHIVE" -C "$agy_fixture" antigravity
+agy_sha512=$(python3 -c 'import hashlib, sys; print(hashlib.sha512(open(sys.argv[1], "rb").read()).hexdigest())' "$AGY_TEST_ARCHIVE")
+cat > "$agy_bin/curl" <<'CURL'
+#!/usr/bin/env bash
+set -euo pipefail
+url=${@: -3:1}
+printf '%s\n' "$url" >> "$HOME/agy-downloads"
+case $url in
+  */manifests/*.json) printf '{"version": "1.0.0", "url": "https://example.invalid/cli.tar.gz", "sha512": "%s"}\n' "$AGY_TEST_SHA512" > "${!#}" ;;
+  https://example.invalid/cli.tar.gz) cp "$AGY_TEST_ARCHIVE" "${!#}" ;;
+  *) exit 22 ;;
+esac
+CURL
+chmod +x "$agy_bin/curl"
+
+agy_home="$TEMP_DIR/agy-home"
+mkdir -p "$agy_home"
+for attempt in 1 2; do
+  HOME="$agy_home" PATH="$agy_bin" AGY_TEST_SHA512="$agy_sha512" bash "$DOTFILES_DIR/agents/agy/install.sh" > "$TEMP_DIR/agy.log" 2>&1 \
+    || { cat "$TEMP_DIR/agy.log"; fail "agy installation attempt $attempt failed"; }
+done
+[[ $("$agy_home/.local/bin/agy") == 'agy fixture' ]] || fail "agy was not installed from the verified archive"
+[[ $(wc -l < "$agy_home/agy-downloads") -eq 2 ]] || fail "agy installer downloaded again on rerun"
+grep -Eq '/manifests/(darwin|linux)_(amd64|arm64)\.json$' "$agy_home/agy-downloads" || fail "agy installer asked for a manifest the release server does not publish"
+[[ $(readlink "$agy_home/.gemini/AGENTS.md") == "$DOTFILES_DIR/agents/AGENTS.md" ]] || fail "agy does not load the shared instructions"
+for skill in "$DOTFILES_DIR"/agents/skills/*/; do
+  [[ $(readlink "$agy_home/.gemini/config/skills/$(basename "$skill")") == "${skill%/}" ]] || fail "agy installer did not link $skill"
+done
+
+tampered_home="$TEMP_DIR/agy-tampered"
+mkdir -p "$tampered_home"
+if HOME="$tampered_home" PATH="$agy_bin" AGY_TEST_SHA512="$(printf '0%.0s' {1..128})" bash "$DOTFILES_DIR/agents/agy/install.sh" > "$TEMP_DIR/agy.log" 2>&1; then
+  fail "agy installer accepted an archive that does not match its checksum"
+fi
+grep -q 'does not match its published SHA-512' "$TEMP_DIR/agy.log" || { cat "$TEMP_DIR/agy.log"; fail "agy checksum failure lacks its reason"; }
+[[ ! -e $tampered_home/.local/bin/agy && ! -e $tampered_home/.local/bin/.agy.partial ]] || fail "agy was installed from an unverified archive"
+
+agy_existing="$TEMP_DIR/agy-existing"
+mkdir -p "$agy_existing"
+HOME="$agy_existing" PATH="$agy_home/.local/bin:$agy_bin" bash "$DOTFILES_DIR/agents/agy/install.sh" > "$TEMP_DIR/agy.log" 2>&1 \
+  || { cat "$TEMP_DIR/agy.log"; fail "agy integration failed with agy on PATH"; }
+[[ ! -e $agy_existing/agy-downloads && ! -e $agy_existing/.local/bin/agy ]] || fail "agy installer replaced an existing agy"
+
+# Hand-written global rules stop the installer before it downloads or links anything.
+agy_unmanaged="$TEMP_DIR/agy-unmanaged"
+mkdir -p "$agy_unmanaged/.gemini"
+printf 'personal rules\n' > "$agy_unmanaged/.gemini/AGENTS.md"
+if HOME="$agy_unmanaged" PATH="$agy_bin" AGY_TEST_SHA512="$agy_sha512" bash "$DOTFILES_DIR/agents/agy/install.sh" > "$TEMP_DIR/agy.log" 2>&1; then
+  fail "agy installer replaced unmanaged global rules"
+fi
+grep -q 'does not manage' "$TEMP_DIR/agy.log" || { cat "$TEMP_DIR/agy.log"; fail "unmanaged agy rules failed for an unrelated reason"; }
+[[ $(cat "$agy_unmanaged/.gemini/AGENTS.md") == 'personal rules' ]] || fail "unmanaged agy rules changed"
+[[ ! -e $agy_unmanaged/agy-downloads && ! -e $agy_unmanaged/.gemini/config ]] || fail "agy installer acted before rejecting unmanaged rules"
 
 # Package reruns must avoid apt entirely when satisfied, and fail immediately
 # when apt fails. No host package manager is reachable from this PATH.
@@ -236,6 +300,8 @@ CLAUDE
   for tool in claude codex node npm pnpm; do
     ln -s "$DOTFILES_DIR/scripts/tests/plugin-cli.py" "$combined_bin/$tool"
   done
+  printf '#!/bin/sh\nexit 0\n' > "$combined_bin/agy"
+  chmod +x "$combined_bin/agy"
   ln -s "$(command -v python3)" "$combined_bin/python3"
   ln -s "$(command -v python3)" "$combined_home/.local/share/jev-delegation/venv/bin/python"
   HOME="$combined_home" python3 "$DOTFILES_DIR/scripts/tests/plugin-cli.py" seed
@@ -246,7 +312,7 @@ CLAUDE
   done
   [[ ! -e $combined_home/downloads ]] || fail "combined installer replaced the existing Codex"
   [[ ! -e $combined_home/.claude/CLAUDE.md && ! -L $combined_home/.claude/CLAUDE.md ]] || fail "old Claude instructions remain"
-  for installed in "$combined_home/.codex/AGENTS.md" "$custom_codex_home/AGENTS.md" "$orca_home/AGENTS.md" "$combined_home/.claude/rules/agents.md"; do
+  for installed in "$combined_home/.codex/AGENTS.md" "$custom_codex_home/AGENTS.md" "$orca_home/AGENTS.md" "$combined_home/.claude/rules/agents.md" "$combined_home/.gemini/AGENTS.md"; do
     [[ $(readlink "$installed") == "$DOTFILES_DIR/agents/AGENTS.md" ]] || fail "global instructions do not share one source: $installed"
   done
   [[ -f $combined_home/.claude/settings.json && ! -L $combined_home/.claude/settings.json ]] || fail "Claude settings link was not replaced with a real file"
@@ -255,7 +321,7 @@ CLAUDE
   [[ $(cat "$combined_home/.agents/skills/local-skill/SKILL.md") == 'shared local skill' ]] || fail "combined installer changed a shared local skill"
   [[ $(cat "$combined_home/.claude/skills/local-skill/SKILL.md") == 'Claude local skill' ]] || fail "combined installer changed a Claude local skill"
   for skill in "$DOTFILES_DIR"/agents/skills/*/; do
-    for destination in .agents .claude; do
+    for destination in .agents .claude .gemini/config; do
       [[ $(readlink "$combined_home/$destination/skills/$(basename "$skill")") == "${skill%/}" ]] || fail "combined installer did not link $skill into $destination"
     done
   done

@@ -1,6 +1,6 @@
 # Shared Agent Instructions
 
-Personal instructions shared by Claude Code and Codex. Edit this canonical file under `agents/AGENTS.md`. Installers link it into Codex homes as `AGENTS.md` and into Claude Code as `~/.claude/rules/agents.md`.
+Personal instructions shared by Claude Code, Codex, and agy. Edit this canonical file under `agents/AGENTS.md`. Installers link it into Codex homes as `AGENTS.md`, into Claude Code as `~/.claude/rules/agents.md`, and into agy as `~/.gemini/AGENTS.md`.
 
 # Test Quality
 
