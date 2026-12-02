@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Merge the tracked Claude Code settings into the live ~/.claude/settings.json.
+"""Merge tracked JSON settings into a live agent settings file.
 
-Claude Code, Orca, and the plugin installer write machine-specific entries to the live file, such as the model picked with /model, Orca's hooks, and the local marketplace path. A symlink into the repository would turn every such write into a modified tracked file, which stops the background pull on that machine. The live file is therefore a real file, and this script applies the tracked settings to it.
+Agent CLIs, Orca, and plugin installers write machine-specific entries to their live settings files, such as the model picked interactively, trusted workspaces, Orca hooks, and local marketplace paths. A symlink into the repository would turn every such write into a modified tracked file, which stops the background pull on that machine. The live file is therefore a real file, and this script applies the tracked settings to it.
 
 Tracked values win on every run. Keys and list entries the tracked file never set are machine-local and stay. A key or list entry that an earlier run applied and the tracked file no longer lists is removed, unless the live value was changed since. The last applied settings are recorded under the XDG state directory for that comparison.
 """
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import sys
 import tempfile
 
 MISSING = object()
-REPOSITORY = Path(__file__).resolve().parents[2]
+REPOSITORY = Path(__file__).resolve().parents[1]
 
 
 def merge(live, new, old):
@@ -81,11 +82,19 @@ def write_json(path, data, mode):
 
 
 def main():
-    if len(sys.argv) != 3:
-        sys.exit("usage: merge-settings.py <tracked settings.json> <live settings.json>")
-    tracked, live_path = Path(sys.argv[1]), Path(sys.argv[2])
+    parser = argparse.ArgumentParser(description="Merge tracked JSON settings into a live settings file.")
+    parser.add_argument("--state", default="claude-settings.json",
+                        help="State filename under $XDG_STATE_HOME/dotfiles/ (default: claude-settings.json)")
+    parser.add_argument("tracked", type=Path, help="Tracked settings.json file")
+    parser.add_argument("live", type=Path, help="Live settings.json file")
+    args = parser.parse_args()
+
+    if Path(args.state).name != args.state or args.state in (".", ".."):
+        sys.exit("[ERROR] State name must be a plain filename: " + args.state)
+
+    tracked, live_path = args.tracked, args.live
     new = read_json(tracked)
-    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dotfiles/claude-settings.json"
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dotfiles" / args.state
     old = read_json(state) if state.is_file() else {}
 
     mode = 0o600
@@ -100,7 +109,7 @@ def main():
     else:
         live = {}
     if not isinstance(live, dict) or not isinstance(new, dict):
-        sys.exit("[ERROR] Claude Code settings must be JSON objects.")
+        sys.exit("[ERROR] Settings must be JSON objects.")
 
     merged = merge(live, new, old)
     if live_path.is_symlink() or merged != live or not live_path.exists():

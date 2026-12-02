@@ -158,7 +158,9 @@ CURL
 chmod +x "$agy_bin/curl"
 
 agy_home="$TEMP_DIR/agy-home"
-mkdir -p "$agy_home"
+mkdir -p "$agy_home/.gemini/antigravity-cli" "$agy_home/.gemini/config"
+printf '{"model": "Gemini 4", "trustedWorkspaces": ["/tmp/ws"]}\n' > "$agy_home/.gemini/antigravity-cli/settings.json"
+printf '{"user-hook": {"Stop": [{"command": "true"}]}}\n' > "$agy_home/.gemini/config/hooks.json"
 for attempt in 1 2; do
   HOME="$agy_home" PATH="$agy_bin" AGY_TEST_SHA512="$agy_sha512" bash "$DOTFILES_DIR/agents/agy/install.sh" > "$TEMP_DIR/agy.log" 2>&1 \
     || { cat "$TEMP_DIR/agy.log"; fail "agy installation attempt $attempt failed"; }
@@ -167,6 +169,23 @@ done
 [[ $(wc -l < "$agy_home/agy-downloads") -eq 2 ]] || fail "agy installer downloaded again on rerun"
 grep -Eq '/manifests/(darwin|linux)_(amd64|arm64)\.json$' "$agy_home/agy-downloads" || fail "agy installer asked for a manifest the release server does not publish"
 [[ $(readlink "$agy_home/.gemini/AGENTS.md") == "$DOTFILES_DIR/agents/AGENTS.md" ]] || fail "agy does not load the shared instructions"
+[[ -f $agy_home/.gemini/antigravity-cli/settings.json && ! -L $agy_home/.gemini/antigravity-cli/settings.json ]] || fail "agy settings are not a real file"
+python3 - "$agy_home/.gemini/antigravity-cli/settings.json" "$agy_home/.gemini/config/hooks.json" <<'PY' || fail "agy settings or hooks were not merged cleanly"
+import json, sys
+settings = json.loads(open(sys.argv[1]).read())
+assert settings["model"] == "Gemini 4"
+assert settings["trustedWorkspaces"] == ["/tmp/ws"]
+assert settings["altScreenMode"] == "always"
+assert settings["colorScheme"] == "terminal"
+assert settings["notifications"] is True
+assert settings["verbosity"] == "low"
+hooks = json.loads(open(sys.argv[2]).read())
+assert "user-hook" in hooks
+assert hooks["jev-observe"]["PreToolUse"][0]["matcher"] == "run_command"
+assert "--agent agy" in hooks["jev-observe"]["PreToolUse"][0]["hooks"][0]["command"]
+assert "agy-session-start" in hooks["eval-wiki"]["SessionStart"][0]["command"]
+PY
+[[ $(readlink "$agy_home/.local/bin/eval-wiki-hook") == "$DOTFILES_DIR/agents/eval-wiki-hook" ]] || fail "agy installer did not link eval-wiki-hook"
 for skill in "$DOTFILES_DIR"/agents/skills/*/; do
   [[ $(readlink "$agy_home/.gemini/config/skills/$(basename "$skill")") == "${skill%/}" ]] || fail "agy installer did not link $skill"
 done
@@ -297,11 +316,9 @@ CLAUDE
   # The combined entrypoint must reconcile real catalog data with isolated CLIs.
   combined_bin="$TEMP_DIR/combined-bin"
   mkdir -p "$combined_bin" "$combined_home/.local/share/jev-delegation/venv/bin"
-  for tool in claude codex node npm pnpm; do
+  for tool in claude codex agy node npm pnpm; do
     ln -s "$DOTFILES_DIR/scripts/tests/plugin-cli.py" "$combined_bin/$tool"
   done
-  printf '#!/bin/sh\nexit 0\n' > "$combined_bin/agy"
-  chmod +x "$combined_bin/agy"
   ln -s "$(command -v python3)" "$combined_bin/python3"
   ln -s "$(command -v python3)" "$combined_home/.local/share/jev-delegation/venv/bin/python"
   HOME="$combined_home" python3 "$DOTFILES_DIR/scripts/tests/plugin-cli.py" seed

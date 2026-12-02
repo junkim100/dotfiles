@@ -1,0 +1,10 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/settings.json",
+  "altScreenMode": "always",
+  "colorScheme": "terminal",
+  "editorMode": "default",
+  "notifications": true,
+  "showFeedbackSurvey": false,
+  "showTips": false,
+  "verbosity": "low"
+}

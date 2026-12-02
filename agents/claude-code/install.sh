@@ -80,7 +80,7 @@ if $DRY_RUN; then
   info "Would merge $SCRIPT_DIR/settings.json into $HOME/.claude/settings.json."
 else
   require_commands python3
-  python3 "$SCRIPT_DIR/merge-settings.py" "$SCRIPT_DIR/settings.json" "$HOME/.claude/settings.json"
+  python3 "$DOTFILES_DIR/agents/merge-settings.py" --state claude-settings.json "$SCRIPT_DIR/settings.json" "$HOME/.claude/settings.json"
 fi
 link_file "$SCRIPT_DIR/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
 if $remove_legacy_instructions; then

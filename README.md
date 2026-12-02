@@ -63,7 +63,7 @@ The agent installer sets up shared skills and the delegation gate, runs `agents/
 
 Custom authored skills live under `agents/skills/`, including `conference-paper-review`, `doubt-driven-development`, `eval-weekly`, `interview`, `notion-writing`, `paper-study-notes`, `pr-review`, `pr-review-orchestrate`, `slack-pr-review`, `quiz`, and `test-audit`. `scripts/pr-review-dashboard` opens the terminal dashboard for the `slack-pr-review` loop (run it from the dotfiles folder, or with `--once` for a plain-text snapshot). The agent installer links each skill into `~/.agents/skills`, which Codex discovers directly, leaving room for machine-local skills in the same directory. The Claude Code installer links the same skill directories directly into `~/.claude/skills`, and the agy installer into `~/.gemini/config/skills`.
 
-Third-party plugins are declared once in [`agents/plugins/catalog.json`](agents/plugins/catalog.json). The shared installer verifies pinned upstream archives, stores complete packages under `~/.local/share/agent-plugins`, and configures the same local marketplace for Claude and Codex. Portable skills in both discovery directories point directly to those neutral packages. Run `python3 agents/plugins/manage.py doctor` for a read-only runtime health check. frontend-design, Context7, Playwright, and Slack are covered. The catalog also leaves Slack's app-building skills out of the release and turns off OpenAI's document plugins in Codex. See the [support matrix and update workflow](agents/plugins/README.md) for per-agent runtime requirements and authentication limits. This shared inventory covers dotfiles-managed capabilities; application-managed connectors and synced caches keep their own lifecycle.
+Third-party plugins are declared once in [`agents/plugins/catalog.json`](agents/plugins/catalog.json). The shared installer verifies pinned upstream archives, stores complete packages under `~/.local/share/agent-plugins`, configures the same local marketplace for Claude and Codex, and installs the same pinned packages into agy via `agy plugin install`. Portable skills in `~/.agents/skills` and `~/.claude/skills` point directly to those neutral packages. Run `python3 agents/plugins/manage.py doctor` for a read-only runtime health check. frontend-design, Context7, Playwright, and Slack are covered. The catalog also leaves Slack's app-building skills out of the release and turns off OpenAI's document plugins in Codex. See the [support matrix and update workflow](agents/plugins/README.md) for per-agent runtime requirements and authentication limits. This shared inventory covers dotfiles-managed capabilities; application-managed connectors and synced caches keep their own lifecycle.
 
 [Graphify](https://github.com/Graphify-Labs/graphify) builds a queryable code graph with tree-sitter and no model. `agents/graphify/install.sh` pins one version of its CLI with `uv tool install`, replacing any other installed version, and skips with a warning when `uv` is missing. It generates Graphify's cross-agent skill once under `~/.local/share/agent-plugins/graphify/<version>` and links that copy into `~/.agents/skills`, `~/.claude/skills`, and `~/.gemini/config/skills`. Graphify's own per-client installer is not used because it also writes `~/.claude/CLAUDE.md`, and per-project hooks and instruction-file sections are left for you to add in a project when you want them. Raise `GRAPHIFY_VERSION` in the installer to upgrade.
 
@@ -77,26 +77,28 @@ Third-party plugins are declared once in [`agents/plugins/catalog.json`](agents/
 
 Claude Code 2.1.285 or later is required. Project instructions are configured to include `AGENTS.md` even in repositories that also contain Claude-specific instruction files. The installer reports an older CLI and asks you to run `claude update`; it does not upgrade an existing installation implicitly. No `CLAUDE.md` files or compatibility skill directories are maintained here. The installer removes only the former dotfiles-managed `~/.claude/CLAUDE.md` link after linking the shared rules; it refuses to discard independently authored instructions. See [Claude Code instruction discovery](https://code.claude.com/docs/en/memory#agentsmd) and [global rules](https://code.claude.com/docs/en/memory#user-level-rules).
 
-`agents/jev-delegation/` holds the delegation gate that Orca agents consult before creating or requesting another worker. The installer links the script to `~/.local/bin/jev-delegation` and its protocol and dispatch snippet to `~/.local/share/jev-delegation/`, then creates a virtual environment there from `requirements.txt`. The gate needs a [TypeSafe](https://typesafe.ai) API key in `~/.config/typesafe/api_key` or `TYPESAFE_API_KEY`; the installer warns when neither is present. Without the environment or the key the command still runs and fails closed to `FLAT`, so a broken installation keeps work flat rather than fanning out unchecked. A companion observer, `jev-observe`, is registered as a `PreToolUse` hook in Claude Code's `settings.json` and merged into each Codex `hooks.json`; it records every `worker-start` and whether the gate had been consulted to `~/.local/share/jev-delegation/dispatches.jsonl`. It only observes, never blocks, and always exits zero, because a stalled hook costs a run while a lost audit line costs nothing.
+`agents/jev-delegation/` holds the delegation gate that Orca agents consult before creating or requesting another worker. The installer links the script to `~/.local/bin/jev-delegation` and its protocol and dispatch snippet to `~/.local/share/jev-delegation/`, then creates a virtual environment there from `requirements.txt`. The gate needs a [TypeSafe](https://typesafe.ai) API key in `~/.config/typesafe/api_key` or `TYPESAFE_API_KEY`; the installer warns when neither is present. Without the environment or the key the command still runs and fails closed to `FLAT`, so a broken installation keeps work flat rather than fanning out unchecked. A companion observer, `jev-observe`, is registered as a `PreToolUse` hook in Claude Code's `settings.json`, merged into each Codex `hooks.json`, and merged into agy's `~/.gemini/config/hooks.json`; it records every `worker-start` and whether the gate had been consulted to `~/.local/share/jev-delegation/dispatches.jsonl`. It only observes, never blocks, and always exits zero, because a stalled hook costs a run while a lost audit line costs nothing.
 
 **Antigravity CLI (agy):**
 ```bash
 bash "$DOTFILES_DIR/agents/agy/install.sh"
 ```
 
-`agents/agy/` installs [Antigravity CLI](https://antigravity.google/docs/cli/reference) when `agy` is missing. It reads Google's release manifest for the platform, verifies the archive's SHA-512, and installs the binary into `~/.local/bin/agy`. Google's own install script is not used because it runs `agy install`, which edits shell profiles that this repository links. An existing `agy` is reused because it updates itself in the background. The installer links `agents/AGENTS.md` into `~/.gemini/AGENTS.md` and the custom skills into `~/.gemini/config/skills`, which the CLI and the Antigravity app share. It refuses to replace a hand-written `~/.gemini/AGENTS.md`; move those rules into `agents/AGENTS.md` or `~/.gemini/config/rules` first. The plugin catalog covers Claude Code and Codex only, so its plugins, MCP servers, and hooks are not set up for agy. Run `agy` once to sign in with Google. The shared shell aliases add `agyyolo`, which starts agy with `--dangerously-skip-permissions` to approve every tool request without asking, as `codexyolo` does for Codex.
+`agents/agy/` installs [Antigravity CLI](https://antigravity.google/docs/cli/reference) when `agy` is missing. It reads Google's release manifest for the platform, verifies the archive's SHA-512, and installs the binary into `~/.local/bin/agy`. Google's own install script is not used because it runs `agy install`, which edits shell profiles that this repository links. An existing `agy` is reused because it updates itself in the background. The installer links `agents/AGENTS.md` into `~/.gemini/AGENTS.md` and the custom skills into `~/.gemini/config/skills`, which the CLI and the Antigravity app share. It refuses to replace a hand-written `~/.gemini/AGENTS.md`; move those rules into `agents/AGENTS.md` or `~/.gemini/config/rules` first. It merges `agents/agy/settings.json` into `~/.gemini/antigravity-cli/settings.json` with `agents/merge-settings.py`, links `agents/eval-wiki-hook` to `~/.local/bin/eval-wiki-hook`, and merges the `jev-observe` and `eval-wiki` hooks into `~/.gemini/config/hooks.json`. Run `agents/install.sh` or `agents/plugins/install.sh` for the shared plugin catalog, and run `agy` once to sign in with Google. The shared shell aliases add `agyyolo`, which starts agy with `--dangerously-skip-permissions` to approve every tool request without asking, as `codexyolo` does for Codex.
 
 **Claude Code:**
 ```bash
 bash "$DOTFILES_DIR/agents/claude-code/install.sh"
 ```
 
-`agents/claude-code/` owns Claude Code settings, the status line, and installation. Its installer links the shared rules and canonical skills, preserving machine-local skills. It merges the shared settings in `settings.json` into `~/.claude/settings.json` with `merge-settings.py` instead of linking the file, because Claude Code, Orca, and the plugin installer write machine-specific entries there, such as the model chosen with `/model`, Orca's hooks, and the local plugin marketplace path. Through a link, each of those writes would modify the checkout and stop the background pull. Tracked values win on every run, entries the repository never set stay, and an entry removed from the tracked file is removed from the live one unless it was changed there. Edit the tracked file and rerun the installer to change a shared setting. The standalone Codex installer is `agents/codex/install.sh`; use `agents/install.sh` for the complete shared setup.
+`agents/claude-code/` owns Claude Code settings, the status line, and installation. Its installer links the shared rules and canonical skills, preserving machine-local skills. It merges the shared settings in `settings.json` into `~/.claude/settings.json` with `agents/merge-settings.py` instead of linking the file, because Claude Code, Orca, and the plugin installer write machine-specific entries there, such as the model chosen with `/model`, Orca's hooks, and the local plugin marketplace path. Through a link, each of those writes would modify the checkout and stop the background pull. Tracked values win on every run, entries the repository never set stay, and an entry removed from the tracked file is removed from the live one unless it was changed there. Edit the tracked file and rerun the installer to change a shared setting. The standalone Codex installer is `agents/codex/install.sh`; use `agents/install.sh` for the complete shared setup.
 
 ```text
 agents/
 ├── AGENTS.md
+├── eval-wiki-hook
 ├── install.sh
+├── merge-settings.py
 ├── skills/
 ├── plugins/
 │   ├── catalog.json
@@ -106,14 +108,16 @@ agents/
 │   └── health.py
 ├── jev-delegation/
 ├── agy/
-│   └── install.sh
+│   ├── install.sh
+│   ├── register-hooks.py
+│   └── settings.json
 ├── claude-code/
 │   ├── install.sh
-│   ├── merge-settings.py
 │   ├── settings.json
 │   └── statusline-command.sh
 └── codex/
-    └── install.sh
+    ├── install.sh
+    └── register-eval-wiki-hook.py
 ```
 
 Custom skills imported from claude.ai follow the same ownership rule. The paper skills include their reference files and PDF scanner under `agents/skills/`. Claude Code's `skillOverrides` disables their duplicate `anthropic-skills:<name>` commands, while the local commands use the canonical symlinks. It also turns off the other synced claude.ai skills, which go unused in Claude Code, so they stay out of every prompt. The synced files and cache remain managed by Claude Code. See [synced skill names](https://code.claude.com/docs/en/skills#when-a-synced-skill-name-matches-another-command) and [skill visibility overrides](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings).

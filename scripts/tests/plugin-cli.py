@@ -17,8 +17,14 @@ agent = Path(sys.argv[0]).name
 args = sys.argv[1:]
 home = Path.home()
 codex_home = Path(os.environ.get('CODEX_HOME', str(home / '.codex')))
+agy_config_dir = home / '.gemini/config'
 catalog = json.loads((ROOT / 'agents/plugins/catalog.json').read_text())
-state_path = (codex_home if agent == 'codex' else home / '.claude') / 'mock-plugins.json'
+if agent == 'codex':
+    state_path = codex_home / 'mock-plugins.json'
+elif agent == 'agy':
+    state_path = agy_config_dir / 'mock-plugins.json'
+else:
+    state_path = home / '.claude/mock-plugins.json'
 state = json.loads(state_path.read_text()) if state_path.exists() else {'marketplaces': {}, 'plugins': []}
 
 
@@ -28,6 +34,36 @@ def output(value):
 
 def codex_plugin_config():
     return {**state.get('config_only_plugins', {}), **{p['pluginId']: {'enabled': p['enabled']} for p in state['plugins']}}
+
+
+def agy_list_plugins():
+    plugins_dir = agy_config_dir / 'plugins'
+    config_path = agy_config_dir / 'config.json'
+    config = json.loads(config_path.read_text()) if config_path.is_file() else {}
+    prefs = config.get('plugins', {}) if isinstance(config, dict) else {}
+    rows = []
+    if plugins_dir.is_dir():
+        for entry in sorted(plugins_dir.iterdir()):
+            manifest_path = entry / 'plugin.json'
+            if not entry.is_dir() or not manifest_path.is_file():
+                continue
+            manifest = json.loads(manifest_path.read_text())
+            pref = prefs.get(entry.name, {})
+            enabled = pref['enabled'] if 'enabled' in pref else not manifest.get('disabled', False)
+            row = {
+                'name': entry.name,
+                'enabled': bool(enabled),
+                'version': manifest.get('version', ''),
+                'source': 'claude-code',
+                'path': str(entry),
+            }
+            if (entry / 'skills').is_dir():
+                row['skills'] = sorted(p.name for p in (entry / 'skills').iterdir() if (p / 'SKILL.md').is_file())
+            if (entry / 'mcp_config.json').is_file():
+                mcp = json.loads((entry / 'mcp_config.json').read_text())
+                row['mcpServers'] = sorted((mcp.get('mcpServers') or {}).keys())
+            rows.append(row)
+    return rows
 
 
 def save():
@@ -43,7 +79,7 @@ def save():
             selector = 'path' if 'path' in rule else 'name'
             text += '[[skills.config]]\n' + selector + ' = ' + json.dumps(rule[selector]) + '\nenabled = ' + str(rule['enabled']).lower() + '\n\n'
         (codex_home / 'config.toml').write_text(text)
-    else:
+    elif agent == 'claude':
         directory = home / '.claude/plugins'
         directory.mkdir(parents=True, exist_ok=True)
         (directory / 'known_marketplaces.json').write_text(json.dumps({name: {'source': {'source': 'directory', 'path': source}} for name, source in state['marketplaces'].items()}))
@@ -78,10 +114,52 @@ if args == ['seed']:
     packages.finish_release(catalog, release)
     for skill in (ROOT / 'agents/skills').iterdir():
         if (skill / 'SKILL.md').is_file():
-            for directory in ('.agents', '.claude'):
+            for directory in ('.agents', '.claude', '.gemini/config'):
                 subprocess.run([str(ROOT / 'scripts/link-file'), str(skill), str(home / directory / 'skills' / skill.name)], check=True, stdout=subprocess.DEVNULL)
 elif args == ['--version']:
-    print('2.1.294 (Claude Code)' if agent == 'claude' else 'codex-cli 0.157.0')
+    if agent == 'claude':
+        print('2.1.294 (Claude Code)')
+    elif agent == 'agy':
+        print('agy 1.5.14')
+    else:
+        print('codex-cli 0.157.0')
+elif agent == 'agy' and args[:2] == ['plugin', 'list']:
+    output(agy_list_plugins())
+elif agent == 'agy' and args[:2] == ['plugin', 'install']:
+    mutation()
+    source = Path(args[2])
+    manifest = json.loads((source / '.claude-plugin/plugin.json').read_text())
+    name = manifest.get('name') or source.name
+    target = agy_config_dir / 'plugins' / name
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    (target / 'plugin.json').write_text(json.dumps({'name': name, 'version': manifest['version']}, indent=2) + '\n')
+    if (source / 'skills').is_dir():
+        shutil.copytree(source / 'skills', target / 'skills')
+    if (source / '.mcp.json').is_file():
+        raw_mcp = json.loads((source / '.mcp.json').read_text())
+        servers = raw_mcp.get('mcpServers', raw_mcp)
+        (target / 'mcp_config.json').write_text(json.dumps({'mcpServers': servers}, indent=2) + '\n')
+elif agent == 'agy' and args[:2] in (['plugin', 'enable'], ['plugin', 'disable']):
+    mutation()
+    name = args[2]
+    config_path = agy_config_dir / 'config.json'
+    config = json.loads(config_path.read_text()) if config_path.is_file() else {}
+    config.setdefault('plugins', {})[name] = {'enabled': args[1] == 'enable'}
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(json.dumps(config, indent=2) + '\n')
+elif agent == 'agy' and args[:2] == ['plugin', 'uninstall']:
+    mutation()
+    name = args[2]
+    target = agy_config_dir / 'plugins' / name
+    if target.exists():
+        shutil.rmtree(target)
+    config_path = agy_config_dir / 'config.json'
+    if config_path.is_file():
+        config = json.loads(config_path.read_text())
+        config.get('plugins', {}).pop(name, None)
+        config_path.write_text(json.dumps(config, indent=2) + '\n')
 elif args[:3] == ['plugin', 'marketplace', 'add']:
     mutation()
     path = Path(args[3])

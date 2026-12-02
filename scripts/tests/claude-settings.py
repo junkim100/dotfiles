@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check how agents/claude-code/merge-settings.py applies the tracked Claude Code settings to the live file.
+"""Check how agents/merge-settings.py applies tracked settings to live Claude Code and agy files.
 
 Each test runs a copy of the script inside a temporary repository and home, so a faulty merge can never write to this checkout.
 """
@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "agents/claude-code/merge-settings.py"
+SCRIPT = ROOT / "agents/merge-settings.py"
 JEV = {"matcher": "Bash", "hooks": [{"type": "command", "command": "jev-observe"}]}
 ORCA = {"matcher": "*", "hooks": [{"type": "command", "command": "orca-hook"}]}
 
@@ -24,27 +24,35 @@ class MergeSettings(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.home = Path(self.temp.name)
         self.repository = self.home / "dotfiles"
-        self.script = self.repository / "agents/claude-code/merge-settings.py"
+        self.script = self.repository / "agents/merge-settings.py"
         self.script.parent.mkdir(parents=True)
         shutil.copy(SCRIPT, self.script)
-        self.tracked = self.script.parent / "settings.json"
+        self.tracked = self.repository / "agents/claude-code/settings.json"
+        self.tracked.parent.mkdir(parents=True)
         self.live = self.home / ".claude/settings.json"
         self.live.parent.mkdir()
 
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_merge(self, tracked=None):
+    def run_merge(self, tracked=None, state=None, live=None, tracked_path=None):
+        tpath = tracked_path or self.tracked
+        lpath = live or self.live
         if tracked is not None:
-            self.tracked.write_text(json.dumps(tracked))
+            tpath.parent.mkdir(parents=True, exist_ok=True)
+            tpath.write_text(json.dumps(tracked))
         env = dict(os.environ, HOME=str(self.home), XDG_STATE_HOME=str(self.home / "state"))
-        return subprocess.run([sys.executable, str(self.script), str(self.tracked), str(self.live)],
-                              env=env, capture_output=True, text=True)
+        cmd = [sys.executable, str(self.script)]
+        if state is not None:
+            cmd += ["--state", state]
+        cmd += [str(tpath), str(lpath)]
+        return subprocess.run(cmd, env=env, capture_output=True, text=True)
 
-    def merged(self, tracked=None):
-        result = self.run_merge(tracked)
+    def merged(self, tracked=None, state=None, live=None, tracked_path=None):
+        lpath = live or self.live
+        result = self.run_merge(tracked, state=state, live=lpath, tracked_path=tracked_path)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(self.live.read_text())
+        return json.loads(lpath.read_text())
 
     def test_tracked_values_win_and_machine_entries_stay(self):
         self.live.write_text(json.dumps({
@@ -64,6 +72,35 @@ class MergeSettings(unittest.TestCase):
         result = self.run_merge()
         self.assertIn("[SKIP]", result.stdout)
         self.assertEqual(self.live.read_text(), before)
+
+    def test_separate_state_files_keep_agy_and_claude_merges_isolated(self):
+        agy_tracked = self.repository / "agents/agy/settings.json"
+        agy_live = self.home / ".gemini/antigravity-cli/settings.json"
+        agy_live.parent.mkdir(parents=True)
+        agy_live.write_text(json.dumps({"model": "Gemini 4", "trustedWorkspaces": ["/tmp/work"]}))
+        self.merged({"model": "opus"}, state="claude-settings.json")
+        agy_settings = self.merged(
+            {"altScreenMode": "always", "colorScheme": "terminal", "notifications": True},
+            state="agy-settings.json", live=agy_live, tracked_path=agy_tracked,
+        )
+        self.assertEqual(agy_settings, {
+            "model": "Gemini 4",
+            "trustedWorkspaces": ["/tmp/work"],
+            "altScreenMode": "always",
+            "colorScheme": "terminal",
+            "notifications": True,
+        })
+        # Dropping a key from agy settings retires only agy state, never Claude state.
+        agy_settings = self.merged(
+            {"altScreenMode": "always"},
+            state="agy-settings.json", live=agy_live, tracked_path=agy_tracked,
+        )
+        self.assertEqual(agy_settings, {
+            "model": "Gemini 4",
+            "trustedWorkspaces": ["/tmp/work"],
+            "altScreenMode": "always",
+        })
+        self.assertEqual(json.loads(self.live.read_text()), {"model": "opus"})
 
     def test_entries_dropped_from_the_tracked_file_leave_unless_changed_locally(self):
         self.merged({"voice": {"enabled": True}, "theme": "dark", "tui": "fullscreen",

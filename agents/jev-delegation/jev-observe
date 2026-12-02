@@ -1,7 +1,7 @@
 #!/bin/bash
 # PreToolUse observer for the Orca delegation gate.
 #
-# Registered against the Bash tool in both Claude Code and Codex, so this runs
+# Registered against the shell tool in Claude Code, Codex, and agy, so this runs
 # on EVERY shell command an agent issues. It must do almost nothing on the
 # overwhelming majority of calls, and it must never block or fail a tool call:
 # losing an audit line is free, stalling an agent is not. Every path exits 0.
@@ -10,10 +10,18 @@
 # been consulted, so compliance can be measured before anyone decides whether
 # to enforce it. To turn this into a block, exit non-zero in the record step.
 #
-# Usage: jev-observe --agent claude|codex
+# Usage: jev-observe --agent claude|codex|agy
 
 AGENT=unknown
 case "$1" in --agent) AGENT=${2:-unknown} ;; esac
+
+finish_observe() {
+  # agy PreToolUse hooks fail closed without a decision; "allow" delegates to the next hook or default policy without auto-approving.
+  if [ "$AGENT" = "agy" ]; then
+    printf '{"decision":"allow"}\n'
+  fi
+  exit 0
+}
 
 # Consume stdin, but never wait on it forever. A hook that leaves the payload
 # unread can hand the caller a broken pipe, while a plain `cat` blocks until EOF
@@ -28,7 +36,7 @@ IFS= read -r -d "" -t 5 PAYLOAD 2>/dev/null || true
 # mentions worker-start in its task text is not logged as a real dispatch.
 case "$PAYLOAD" in
   *orchestration*worker-start*) ;;
-  *) exit 0 ;;
+  *) finish_observe ;;
 esac
 
 SHARE="$HOME/.local/share/jev-delegation"
@@ -41,6 +49,13 @@ DECISIONS="$SHARE/decisions.jsonl"
   # Orca task ids look like task_<hex>. Absent for an ad hoc dispatch.
   TASK=$(printf '%s' "$PAYLOAD" | grep -oE 'task_[0-9a-f]{6,}' | head -1)
   [ -n "$TASK" ] || TASK=none
+
+  # agy runs hooks from the hooks.json directory and passes the workspace cwd in the JSON payload.
+  RUN_CWD="$PWD"
+  if [ "$AGENT" = "agy" ]; then
+    PAYLOAD_CWD=$(printf '%s' "$PAYLOAD" | sed -nE 's/.*"cwd"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -1)
+    [ -n "$PAYLOAD_CWD" ] && RUN_CWD="$PAYLOAD_CWD"
+  fi
 
   # Whether the gate was consulted at all, and what it last said. The verdicts
   # carry no timestamp, so this is deliberately a weak signal: it answers "was
@@ -58,8 +73,8 @@ DECISIONS="$SHARE/decisions.jsonl"
   # One short line, one write, appended. Small enough that concurrent appends
   # from parallel agents interleave safely without a lock.
   printf '{"t":"%s","a":"%s","task":"%s","last":"%s","n":%s,"cwd":"%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AGENT" "$TASK" "$LAST" "${COUNT:-0}" "$PWD" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AGENT" "$TASK" "$LAST" "${COUNT:-0}" "$RUN_CWD" \
     >> "$LOG"
 } 2>/dev/null
 
-exit 0
+finish_observe

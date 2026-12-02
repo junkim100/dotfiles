@@ -68,7 +68,7 @@ fi
 
 # Codex sessions in wbl-eval get the eval wiki index (or a NOT CLONED notice) the way Claude Code does from the repository's SessionStart hook. Orca keeps one Codex home per managed account as well as its runtime home, and each home records hook trust in its own config.toml, so every home gets the entries and the trust.
 step "Eval wiki hooks"
-link_file "$SCRIPT_DIR/eval-wiki-hook" "$HOME/.local/bin/eval-wiki-hook"
+link_file "$DOTFILES_DIR/agents/eval-wiki-hook" "$HOME/.local/bin/eval-wiki-hook"
 wiki_homes=("${codex_homes[@]}")
 for account_home in "$HOME/Library/Application Support/orca/codex-accounts/"*/home; do
   [[ -d $account_home ]] || continue

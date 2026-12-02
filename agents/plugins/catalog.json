@@ -17,6 +17,7 @@
       "id": "frontend-design@dotfiles",
       "claude": true,
       "codex": true,
+      "agy": true,
       "skills": [
         "frontend-design"
       ],
@@ -30,6 +31,7 @@
       "id": "context7@dotfiles",
       "claude": true,
       "codex": true,
+      "agy": true,
       "skills": [],
       "limitations": "MCP plugin, not a skill. Additional agents need an MCP adapter; authentication, when required, is local to each client.",
       "legacy_id": "context7@claude-plugins-official",
@@ -42,6 +44,7 @@
       "id": "playwright@dotfiles",
       "claude": true,
       "codex": true,
+      "agy": true,
       "skills": [],
       "limitations": "MCP plugin requiring Node and browser dependencies. Additional agents need an MCP adapter.",
       "legacy_id": "playwright@claude-plugins-official",
@@ -54,6 +57,7 @@
       "id": "slack@dotfiles",
       "claude": true,
       "codex": true,
+      "agy": true,
       "skills": [
         "slack-messaging",
         "slack-search"

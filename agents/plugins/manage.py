@@ -36,7 +36,7 @@ def read_catalog():
         if plugin["source"] not in catalog["sources"] or Path(plugin["path"]).is_absolute() or ".." in Path(plugin["path"]).parts:
             raise ValueError("Invalid source path for " + name)
         seen.add(plugin["id"])
-        for agent in ("claude", "codex"):
+        for agent in ("claude", "codex", "agy"):
             if not isinstance(plugin[agent], bool):
                 raise ValueError("Each plugin must declare support for " + agent)
         if not plugin.get("limitations"):
@@ -101,6 +101,12 @@ def installed(agent, cli, catalog, env):
     if agent == "codex":
         args += ["--marketplace", catalog["marketplace"]]
     data = call(args + ["--json"], env, True)
+    if agent == "agy":
+        if data is None:
+            data = []
+        if not isinstance(data, list):
+            raise ValueError("agy returned an unexpected plugin list")
+        return {row["name"]: row for row in data if row.get("name")}
     if agent == "claude":
         if not isinstance(data, list):
             raise ValueError("Claude returned an unexpected plugin list")
@@ -227,6 +233,48 @@ def reconcile(agent, catalog, codex_home):
         hide_exported_skills(cli, catalog, config, env)
 
 
+def reconcile_agy(catalog):
+    cli = binary("agy")
+    env = dict(os.environ)
+    packages.verify_release(catalog)
+    rows = installed("agy", cli, catalog, env)
+    marker = "+" + catalog["marketplace"] + "."
+    for plugin in catalog["plugins"]:
+        plugin_id = plugin["id"]
+        name = plugin_id.split("@")[0]
+        if not plugin["agy"]:
+            print("[LIMIT] agy " + plugin_id + ": " + plugin["limitations"], flush=True)
+            continue
+        row = rows.get(name)
+        version = packages.plugin_version(catalog, plugin)
+        target = Path.home() / ".gemini/config/plugins" / name
+        if row and marker not in str(row.get("version", "")):
+            raise ValueError("agy plugin " + name + " is not managed by dotfiles; inspect or uninstall it before continuing")
+        if not row and target.exists():
+            raise ValueError("Refusing to replace unmanaged agy plugin directory: " + str(target))
+        has_mcp = (not plugin.get("mcp")) or (target / "mcp_config.json").is_file()
+        has_skills = all((target / "skills" / skill / "SKILL.md").is_file() for skill in plugin["skills"])
+        if not row or row.get("version") != version or not target.is_dir() or not has_mcp or not has_skills:
+            call([cli, "plugin", "install", str(packages.package_path(catalog, plugin))], env)
+            row = installed("agy", cli, catalog, env).get(name, {})
+        elif row.get("enabled"):
+            print("[SKIP] agy " + plugin_id + " " + version, flush=True)
+            continue
+        if not row.get("enabled"):
+            call([cli, "plugin", "enable", name], env)
+    rows = installed("agy", cli, catalog, env)
+    for plugin in catalog["plugins"]:
+        name = plugin["id"].split("@")[0]
+        row = rows.get(name, {})
+        if plugin["agy"] and (not row.get("enabled") or row.get("version") != packages.plugin_version(catalog, plugin)):
+            raise ValueError("agy does not have the enabled pinned plugin: " + plugin["id"])
+    # Retire dotfiles-owned agy plugins only after supported replacements work. Unmanaged plugins without the dotfiles version marker stay untouched.
+    supported = {plugin["id"].split("@")[0] for plugin in catalog["plugins"] if plugin["agy"]}
+    retired = {name for name, row in rows.items() if marker in str(row.get("version", "")) and name not in supported}
+    for name in sorted(retired):
+        call([cli, "plugin", "uninstall", name], env)
+
+
 def hide_exported_skills(cli, catalog, config, env):
     # Codex loads a plugin's skills from its plugin cache and again from the copies exported into ~/.agents/skills, and lists both. Disable the copies by canonical path, which is how Codex matches them; a name rule would also hide the plugin's own skill, since Codex gives both the plugin's namespace. Rules for older releases are dropped, and every other rule is kept.
     releases = (packages.store_root() / "releases").resolve()
@@ -296,7 +344,7 @@ def retire_links(catalog):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "dependencies", "claude", "codex", "export", "check", "doctor"))
+    parser.add_argument("action", choices=("prepare", "dependencies", "claude", "codex", "agy", "export", "check", "doctor"))
     parser.add_argument("--codex-home", type=Path, default=Path.home() / ".codex")
     parser.add_argument("--json", action="store_true", help="Machine-readable doctor report")
     args = parser.parse_args()
@@ -336,6 +384,8 @@ def main():
     elif args.action == "doctor":
         if not doctor(catalog, ROOT, args.json):
             sys.exit(1)
+    elif args.action == "agy":
+        reconcile_agy(catalog)
     else:
         reconcile(args.action, catalog, args.codex_home)
 

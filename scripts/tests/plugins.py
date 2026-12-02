@@ -28,7 +28,7 @@ class PluginInstallation(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.bin = self.home / 'bin'
         self.bin.mkdir()
-        for name in ('claude', 'codex', 'node', 'npm', 'pnpm'):
+        for name in ('claude', 'codex', 'agy', 'node', 'npm', 'pnpm'):
             (self.bin / name).symlink_to(ROOT / 'scripts/tests/plugin-cli.py')
         self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.bin) + os.pathsep + os.environ['PATH'])
         self.env.pop('CODEX_HOME', None)
@@ -63,8 +63,11 @@ class PluginInstallation(unittest.TestCase):
         for directory in (self.home / '.codex', custom, orca):
             rows = json.loads((directory / 'mock-plugins.json').read_text())['plugins']
             self.assertEqual({p['pluginId'] for p in rows}, {p['id'] for p in CATALOG['plugins'] if p['codex']})
+        agy_plugins = {p.name for p in (self.home / '.gemini/config/plugins').iterdir() if p.is_dir()}
+        self.assertEqual(agy_plugins, {p['id'].split('@')[0] for p in CATALOG['plugins'] if p['agy']})
         shutil.rmtree(self.home / '.codex/plugins/cache')
         shutil.rmtree(self.home / '.claude/plugins/cache')
+        shutil.rmtree(self.home / '.gemini/config/plugins')
         self.manage('export')
         for plugin in CATALOG['plugins']:
             for skill in plugin['skills']:
@@ -262,9 +265,44 @@ class PluginInstallation(unittest.TestCase):
             version = packages.plugin_version(CATALOG, plugin)
             cache = self.home / client / 'plugins/cache/dotfiles/frontend-design' / version
             (cache / 'skills/frontend-design/SKILL.md').write_text('modified instructions')
+        (self.home / '.gemini/config/plugins/frontend-design/skills/frontend-design/SKILL.md').write_text('modified instructions')
         output = self.manage('doctor', expected=1)
         self.assertIn('[FAIL] claude frontend-design@dotfiles', output)
         self.assertIn('[FAIL] ' + str(self.home / '.codex') + ' frontend-design', output)
+        self.assertIn('[FAIL] agy frontend-design', output)
+
+    def test_agy_enables_disabled_plugin_retires_dropped_and_preserves_unmanaged(self):
+        self.install()
+        # Disable one dotfiles plugin in agy config.json and verify reconcile re-enables without reinstalling.
+        config_path = self.home / '.gemini/config/config.json'
+        config_path.write_text(json.dumps({'plugins': {'slack': {'enabled': False}}}))
+        # Add both a retired dotfiles plugin and a separate user-managed plugin.
+        retired = self.home / '.gemini/config/plugins/retired'
+        retired.mkdir(parents=True)
+        (retired / 'plugin.json').write_text(json.dumps({'name': 'retired', 'version': '0.1.0+dotfiles.0000000000000000'}))
+        personal = self.home / '.gemini/config/plugins/personal'
+        personal.mkdir(parents=True)
+        (personal / 'plugin.json').write_text(json.dumps({'name': 'personal', 'version': '1.0.0'}))
+        before_doc = self.snapshot()
+        doc_out = self.manage('doctor', expected=1)
+        self.assertIn('[FAIL] agy slack', doc_out)
+        self.assertIn('retired', doc_out)
+        self.assertEqual(before_doc, self.snapshot())
+        before = (self.home / 'plugin-calls').read_text()
+        self.manage('agy')
+        calls = (self.home / 'plugin-calls').read_text()[len(before):].splitlines()
+        self.assertEqual(calls, ['agy plugin enable slack', 'agy plugin uninstall retired'])
+        self.assertFalse(retired.exists())
+        self.assertTrue((personal / 'plugin.json').is_file())
+        self.manage('doctor')
+
+    def test_agy_refuses_to_overwrite_unmanaged_plugin_with_same_name(self):
+        unmanaged = self.home / '.gemini/config/plugins/slack'
+        unmanaged.mkdir(parents=True)
+        (unmanaged / 'plugin.json').write_text(json.dumps({'name': 'slack', 'version': '9.9.9'}))
+        output = self.manage('agy', expected=1)
+        self.assertIn('not managed by dotfiles', output)
+        self.assertEqual(json.loads((unmanaged / 'plugin.json').read_text())['version'], '9.9.9')
 
 
 class ArchiveIntegrity(unittest.TestCase):

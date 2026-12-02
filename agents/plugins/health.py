@@ -77,7 +77,7 @@ def doctor(catalog, root, as_json=False):
     link("marketplace", packages.store_root() / "marketplace", packages.release_path(catalog))
     for skill in sorted((root / "agents/skills").iterdir()):
         if (skill / "SKILL.md").is_file():
-            for host in (".agents", ".claude"):
+            for host in (".agents", ".claude", ".gemini/config"):
                 link(host + " " + skill.name, Path.home() / host / "skills" / skill.name, skill)
     for plugin in catalog["plugins"]:
         package = packages.package_path(catalog, plugin)
@@ -144,7 +144,67 @@ def doctor(catalog, root, as_json=False):
             enabled = plugin["id"] in enabled_plugins
             good = enabled and cache_matches(cache, name)
             record(str(home) + " " + name, "ok" if good else "fail", "Expected " + version)
-    for tool in ("claude", "codex", "node", "pnpm"):
+
+    agy_config_dir = Path.home() / ".gemini/config"
+    agy_plugins_dir = agy_config_dir / "plugins"
+    try:
+        agy_config_path = agy_config_dir / "config.json"
+        agy_config = json.loads(agy_config_path.read_text()) if agy_config_path.is_file() else {}
+        agy_plugin_prefs = agy_config.get("plugins", {}) if isinstance(agy_config, dict) else {}
+        marker = "+" + catalog["marketplace"] + "."
+        supported_agy = {p["id"].split("@")[0] for p in catalog["plugins"] if p["agy"]}
+        retired_agy = []
+        if agy_plugins_dir.is_dir():
+            for entry in sorted(agy_plugins_dir.iterdir()):
+                manifest_path = entry / "plugin.json"
+                if not entry.is_dir() or not manifest_path.is_file():
+                    continue
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                except (OSError, ValueError):
+                    continue
+                if marker in str(manifest.get("version", "")) and entry.name not in supported_agy:
+                    retired_agy.append(entry.name)
+        record("agy catalog membership", "fail" if retired_agy else "ok",
+               "Retired or unsupported plugins: " + ", ".join(retired_agy) if retired_agy else "Only supported catalog plugins installed")
+        for plugin in catalog["plugins"]:
+            if not plugin["agy"]:
+                continue
+            name = plugin["id"].split("@")[0]
+            expected = packages.plugin_version(catalog, plugin)
+            installed_dir = agy_plugins_dir / name
+            manifest_path = installed_dir / "plugin.json"
+            good = False
+            if manifest_path.is_file():
+                try:
+                    manifest = json.loads(manifest_path.read_text())
+                except (OSError, ValueError):
+                    manifest = {}
+                pref = agy_plugin_prefs.get(name, {}) if isinstance(agy_plugin_prefs, dict) else {}
+                enabled = pref.get("enabled") if isinstance(pref, dict) and "enabled" in pref else not manifest.get("disabled", False)
+                mcp_ok = True
+                if plugin.get("mcp"):
+                    try:
+                        mcp = json.loads((installed_dir / "mcp_config.json").read_text())
+                        mcp_ok = isinstance(mcp, dict) and bool(mcp.get("mcpServers"))
+                    except (OSError, ValueError):
+                        mcp_ok = False
+                skills_ok = True
+                if receipt:
+                    for skill in plugin["skills"]:
+                        prefix = "plugins/" + name + "/skills/" + skill + "/"
+                        for relative, digest in receipt["files"].items():
+                            if relative.startswith(prefix):
+                                path = installed_dir / relative[len("plugins/" + name + "/"):]
+                                if not path.is_file() or packages.file_hash(path) != digest:
+                                    skills_ok = False
+                                    break
+                good = manifest.get("version") == expected and bool(enabled) and mcp_ok and skills_ok
+            record("agy " + name, "ok" if good else "fail", "Expected " + expected)
+    except (OSError, ValueError) as error:
+        record("agy plugins", "fail", str(error))
+
+    for tool in ("claude", "codex", "agy", "node", "pnpm"):
         found = shutil.which(tool) or (str(Path.home() / ".local/bin" / tool) if (Path.home() / ".local/bin" / tool).is_file() else None)
         record("dependency " + tool, "ok" if found else "warn", found or "Not installed or not on PATH")
     record("runtime limits", "info", "OAuth grants and browser/model execution are not tested by this read-only check.")

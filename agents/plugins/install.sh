@@ -4,7 +4,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 . "$DOTFILES_DIR/scripts/lib/install.sh"
-install_init "Shared plugins and portable plugin skills" 5 "$@"
+install_init "Shared plugins and portable plugin skills" 6 "$@"
 if ! $DRY_RUN; then require_commands python3; fi
 
 step "Runtime dependencies"
@@ -29,6 +29,9 @@ fi
 for codex_home in "${codex_homes[@]}"; do
   run python3 "$SCRIPT_DIR/manage.py" codex --codex-home "$codex_home"
 done
+
+step "Antigravity plugins"
+run python3 "$SCRIPT_DIR/manage.py" agy
 
 step "Runtime health"
 run python3 "$SCRIPT_DIR/manage.py" doctor

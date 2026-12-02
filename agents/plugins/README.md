@@ -10,9 +10,9 @@ After supported replacements are verified, reconciliation removes retired or uns
 
 Verified archives are unpacked into `~/.local/share/agent-plugins/releases/<catalog-digest>/plugins/<name>`. A release contains complete upstream packages, including references, scripts, and assets. The installer checks archive SHA-256 values before extraction, rejects unsafe archive entries, and publishes a release only after validation succeeds. A receipt records hashes of authored files; generated build output may be added without changing those files.
 
-`~/.local/share/agent-plugins/marketplace` points to the selected release. Both clients register this local marketplace as `dotfiles`. Their native caches are installation outputs; shared skills never point into them. Both `~/.agents/skills` and `~/.claude/skills` link directly to the same neutral package files. Deleting either client's cache therefore leaves portable skills intact. Exporting also removes links that an earlier release created for a plugin no longer in the catalog, as long as they still point into the release store. Native plugins may also expose namespaced commands such as `slack:standup`.
+`~/.local/share/agent-plugins/marketplace` points to the selected release. Claude and Codex register this local marketplace as `dotfiles`, and agy installs each supported plugin directly from its verified package directory via `agy plugin install`, which stages `plugin.json`, `mcp_config.json`, and `skills/` into `~/.gemini/config/plugins/<name>`. Their native caches are installation outputs; shared skills never point into them. Both `~/.agents/skills` and `~/.claude/skills` link directly to the same neutral package files. Deleting any client's cache therefore leaves portable skills intact. Exporting also removes links that an earlier release created for a plugin no longer in the catalog, as long as they still point into the release store. Native plugins may also expose namespaced commands such as `slack:standup`.
 
-Native manifest versions include the catalog digest. This keeps package selection consistent across Claude Code, the normal Codex home, a custom `CODEX_HOME`, and Orca's managed Codex home. Installation reuses the selected release and matching native plugins. Changing reviewed pins in the catalog selects a new release; an ordinary rerun does not upgrade upstream versions.
+Native manifest versions include the catalog digest. This keeps package selection consistent across Claude Code, the normal Codex home, a custom `CODEX_HOME`, Orca's managed Codex home, and agy. Installation reuses the selected release and matching native plugins. For agy, the `+dotfiles.<digest>` version suffix also marks dotfiles-owned plugins so reconciliation retires dropped catalog entries without touching plugins installed from other sources. Changing reviewed pins in the catalog selects a new release; an ordinary rerun does not upgrade upstream versions.
 
 Packaging normalizes native manifest versions before recording file hashes. This adjustment is explicit and covered by verification. Each release carries two marketplace files listing the same packages: `.claude-plugin/marketplace.json` for Claude Code and `.agents/plugins/marketplace.json`, the Codex-native format that Codex reads first, with only the plugins the catalog supports there. The upstream plugin manifests stay as published. The release digest includes `RELEASE_FORMAT` from `package_store.py`; bump it when packaging writes a different layout, so machines build a new release instead of reusing one that lacks the change.
 
@@ -24,13 +24,13 @@ The migration accepts the previous dotfiles-managed links into Codex's cache and
 
 ## Support
 
-| Capability | Claude Code | Codex |
-| --- | --- | --- |
-| Custom dotfiles skills | Shared source symlinks | Shared source symlinks |
-| frontend-design | Native plugin and portable skill | Native plugin and portable skill |
-| Context7 | Native MCP plugin | Native MCP plugin |
-| Playwright | Native MCP plugin | Native MCP plugin |
-| Slack | Native plugin and the messaging and search skills | Native plugin and the messaging and search skills |
+| Capability | Claude Code | Codex | agy |
+| --- | --- | --- | --- |
+| Custom dotfiles skills | Shared source symlinks | Shared source symlinks | Shared source symlinks |
+| frontend-design | Native plugin and portable skill | Native plugin and portable skill | Native plugin and portable skill |
+| Context7 | Native MCP plugin | Native MCP plugin | Native MCP plugin |
+| Playwright | Native MCP plugin | Native MCP plugin | Native MCP plugin |
+| Slack | Native plugin and the messaging and search skills | Native plugin and the messaging and search skills | Native plugin and the messaging and search skills |
 
 Graphify is a pinned command-line tool whose skill is generated at install time, not an upstream plugin package, so [`agents/graphify/install.sh`](../graphify/install.sh) owns it instead of this catalog.
 

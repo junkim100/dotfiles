@@ -4,13 +4,15 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 . "$DOTFILES_DIR/scripts/lib/install.sh"
-install_init "Antigravity CLI (agy) and integration" 3 "$@"
+install_init "Antigravity CLI (agy) and integration" 5 "$@"
 
 # Google's install script downloads from this release server, then runs `agy install`, which edits shell profiles that this repository links. Install the same checksum-verified build without that step; the platform shell configs already add ~/.local/bin to PATH.
 AGY_RELEASE_URL="https://antigravity-cli-auto-updater-974169037036.us-central1.run.app"
 AGY_BIN_DIR="$HOME/.local/bin"
 AGY_RULES="$HOME/.gemini/AGENTS.md"
 AGY_SKILLS="$HOME/.gemini/config/skills"
+AGY_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
+AGY_HOOKS="$HOME/.gemini/config/hooks.json"
 
 agy_platform() {
   local os arch
@@ -87,10 +89,29 @@ fi
 step "Agent instructions"
 link_file "$DOTFILES_DIR/agents/AGENTS.md" "$AGY_RULES"
 
+step "Configuration"
+# agy writes machine-specific state (selected model, trusted workspaces, GCP config) to its live settings file, so merge tracked settings into a real file instead of linking it.
+if $DRY_RUN; then
+  info "Would merge $SCRIPT_DIR/settings.json into $AGY_SETTINGS."
+else
+  require_commands python3
+  python3 "$DOTFILES_DIR/agents/merge-settings.py" --state agy-settings.json "$SCRIPT_DIR/settings.json" "$AGY_SETTINGS"
+fi
+
 step "Shared skills"
 for skill in "$DOTFILES_DIR"/agents/skills/*/; do
   link_file "${skill%/}" "$AGY_SKILLS/$(basename "$skill")"
 done
 
-info "Run agy once and sign in with Google. The plugin catalog covers Claude Code and Codex only, so its plugins, MCP servers, and hooks are not set up for agy."
+step "Hooks"
+link_file "$DOTFILES_DIR/agents/eval-wiki-hook" "$HOME/.local/bin/eval-wiki-hook"
+if $DRY_RUN; then
+  info "Would register jev-observe and eval-wiki hooks in $AGY_HOOKS."
+elif command -v python3 >/dev/null 2>&1; then
+  python3 "$SCRIPT_DIR/register-hooks.py" "$AGY_HOOKS"
+else
+  warn "python3 not found; agy hooks were not registered in $AGY_HOOKS."
+fi
+
+info "Run agy once and sign in with Google. Run agents/install.sh for the shared plugin catalog, or agents/plugins/install.sh when all CLIs are installed."
 finish
