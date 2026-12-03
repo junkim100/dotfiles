@@ -68,22 +68,20 @@ def doctor(catalog, root, as_json=False):
             for host in (".agents", ".claude", ".gemini/config"):
                 link(host + " " + skill.name, Path.home() / host / "skills" / skill.name, skill)
 
-    exported_set = {(plugin["id"], skill) for plugin, skill in packages.exported_skills(catalog)}
+    exported_targets = {(host, skill) for _, skill, host in packages.exported_skill_targets(catalog)}
     releases_root = (packages.store_root() / "releases").resolve()
     for plugin in catalog["plugins"]:
         package = packages.package_path(catalog, plugin)
         for skill in plugin["skills"]:
-            if (plugin["id"], skill) in exported_set:
-                for host in (".agents", ".claude"):
-                    link(host + " " + skill, Path.home() / host / "skills" / skill, package / "skills" / skill)
-            else:
-                duplicates = []
-                for host in (".agents", ".claude", ".gemini/config"):
-                    dest = Path.home() / host / "skills" / skill
-                    if dest.is_symlink() and releases_root in dest.resolve().parents:
-                        duplicates.append(str(dest))
-                record("no duplicate export " + skill, "fail" if duplicates else "ok",
-                       "Stale exported skill link duplicates native plugins: " + ", ".join(duplicates) if duplicates else "Loaded from native plugins only")
+            duplicates = []
+            for _, host in packages.SKILL_HOSTS:
+                dest = Path.home() / host / "skills" / skill
+                if (host, skill) in exported_targets:
+                    link(host + " " + skill, dest, package / "skills" / skill)
+                elif dest.is_symlink() and releases_root in dest.resolve().parents:
+                    duplicates.append(str(dest))
+            record("no duplicate export " + skill, "fail" if duplicates else "ok",
+                   "Stale exported skill link duplicates native plugins: " + ", ".join(duplicates) if duplicates else "No duplicated exported skill links")
         if plugin.get("root_link"):
             link(plugin["id"] + " root", Path.home() / plugin["root_link"], package)
         if plugin.get("mcp"):

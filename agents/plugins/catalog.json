@@ -62,7 +62,7 @@
       "id": "slack@dotfiles",
       "claude": true,
       "codex": true,
-      "agy": true,
+      "agy": false,
       "skills": [
         "slack-messaging",
         "slack-search"
@@ -75,7 +75,7 @@
         "slack-docs",
         "test-slack-app"
       ],
-      "limitations": "Messaging and search skills need Slack tools connected in the active agent. The app-building skills are left out of the release. OAuth grants and app-managed connections are never copied.",
+      "limitations": "Messaging and search skills need Slack tools connected in the active agent. The app-building skills are left out of the release. Slack's hosted MCP requires a pre-registered confidential OAuth app and rejects open registration, so agy configures Slack locally in ~/.gemini/config/mcp_config.json while receiving the exported skills. OAuth grants and app-managed connections are never copied.",
       "legacy_id": "slack@claude-plugins-official",
       "source": "slack",
       "path": ".",
@@ -86,9 +86,9 @@
       "id": "github@dotfiles",
       "claude": true,
       "codex": true,
-      "agy": true,
+      "agy": false,
       "skills": [],
-      "limitations": "Remote GitHub MCP plugin configured for OAuth (PAT headers stripped). OAuth sign-in is local to each client.",
+      "limitations": "Remote GitHub MCP plugin configured for OAuth (PAT headers stripped) on Claude Code and Codex. GitHub's remote MCP rejects open OAuth registration in agy, so agy configures GitHub locally in ~/.gemini/config/mcp_config.json with a PAT header or uses gh CLI.",
       "legacy_id": "github@claude-plugins-official",
       "source": "official",
       "path": "external_plugins/github",

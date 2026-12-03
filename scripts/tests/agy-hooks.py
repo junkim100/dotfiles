@@ -182,5 +182,68 @@ class AgentHooksAndScripts(unittest.TestCase):
         self.assertIn("20k/200k", with_usage.stdout)
 
 
+class AgySetupMcpTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.config = Path(self.temp.name) / "mcp_config.json"
+
+    def load_module(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("agy_setup_mcp", ROOT / "agents/agy/setup-mcp.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_slack_bearer_and_oauth_preserve_existing_entries_and_restrict_permissions(self):
+        import io
+        from unittest.mock import patch
+        self.config.write_text(json.dumps({
+            "mcpServers": {
+                "github": {
+                    "disabled": False,
+                    "serverUrl": "https://api.githubcopilot.com/mcp/",
+                    "headers": {"Authorization": "Bearer gh-existing"},
+                }
+            }
+        }))
+        mod = self.load_module()
+        out = io.StringIO()
+        with patch("builtins.input", side_effect=["1"]), \
+             patch("getpass.getpass", return_value="xoxp-test-secret-token"), \
+             patch("sys.stdout", out):
+            mod.setup_slack(self.config, verify=False)
+        self.assertNotIn("xoxp-test-secret-token", out.getvalue())
+        self.assertEqual(self.config.stat().st_mode & 0o777, 0o600)
+        saved = json.loads(self.config.read_text())
+        self.assertEqual(saved["mcpServers"]["github"]["headers"]["Authorization"], "Bearer gh-existing")
+        self.assertEqual(saved["mcpServers"]["slack"], {
+            "disabled": False,
+            "serverUrl": mod.SLACK_URL,
+            "headers": {"Authorization": "Bearer xoxp-test-secret-token"},
+        })
+
+        out2 = io.StringIO()
+        with patch("builtins.input", side_effect=["2", "12345.67890"]), \
+             patch("getpass.getpass", return_value="super-secret-client"), \
+             patch("sys.stdout", out2):
+            mod.setup_slack(self.config, verify=False)
+        self.assertNotIn("super-secret-client", out2.getvalue())
+        saved2 = json.loads(self.config.read_text())
+        self.assertEqual(saved2["mcpServers"]["slack"], {
+            "disabled": False,
+            "serverUrl": mod.SLACK_URL,
+            "oauth": {"clientId": "12345.67890", "clientSecret": "super-secret-client"},
+        })
+
+    def test_manifest_cli_outputs_antigravity_callback(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "agents/agy/setup-mcp.py"), "--manifest"],
+            capture_output=True, text=True, check=True,
+        )
+        manifest = json.loads(result.stdout)
+        self.assertIn("https://antigravity.google/oauth-callback", manifest["oauth_config"]["redirect_urls"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -67,14 +67,19 @@ class PluginInstallation(unittest.TestCase):
             self.assertEqual({p['pluginId'] for p in rows}, {p['id'] for p in CATALOG['plugins'] if p['codex']})
         agy_plugins = {p.name for p in (self.home / '.gemini/config/plugins').iterdir() if p.is_dir()}
         self.assertEqual(agy_plugins, {p['id'].split('@')[0] for p in CATALOG['plugins'] if p['agy']})
-        # Plugins installed natively on all three clients must not also export duplicate symlinks into ~/.agents/skills or ~/.claude/skills.
+        # Export plugin skills only into clients that do not install that plugin natively; never duplicate native plugin skills.
         for plugin in CATALOG['plugins']:
             for skill in plugin['skills']:
-                self.assertFalse((self.home / '.agents/skills' / skill).exists())
-                self.assertFalse((self.home / '.claude/skills' / skill).exists())
-        # Notion is mcp_only (no bundled template skills) and GitHub has PAT headers stripped for OAuth.
+                for client, host in packages.SKILL_HOSTS:
+                    dest = self.home / host / 'skills' / skill
+                    if plugin[client]:
+                        self.assertFalse(dest.exists(), f'{host} should not duplicate native skill {skill}')
+                    else:
+                        self.assertTrue(dest.is_symlink(), f'{host} should export non-native skill {skill}')
+                        self.assertEqual(dest.resolve(), (self.release() / 'plugins' / plugin['id'].split('@')[0] / 'skills' / skill).resolve())
+        # Notion is mcp_only (no bundled template skills) and GitHub has PAT headers stripped in the shared release for OAuth clients.
         self.assertFalse((self.home / '.gemini/config/plugins/notion/skills').exists())
-        gh_mcp = json.loads((self.home / '.gemini/config/plugins/github/mcp_config.json').read_text())
+        gh_mcp = json.loads((self.release() / 'plugins/github/.mcp.json').read_text())
         self.assertNotIn('headers', gh_mcp['mcpServers']['github'])
 
     def test_disabled_pinned_plugin_enabled_without_reinstallation(self):
@@ -231,13 +236,13 @@ class PluginInstallation(unittest.TestCase):
 
     def test_modified_package_rejected_before_export_and_doctor_fails_unverified_caches(self):
         self.install()
-        target = self.release() / 'plugins/slack/skills/slack-messaging/SKILL.md'
+        target = self.release() / 'plugins/frontend-design/skills/frontend-design/SKILL.md'
         target.write_text('changed upstream instructions')
         self.assertIn('missing or modified', self.manage('export', expected=1))
         output = self.manage('doctor', expected=1)
         self.assertIn('[FAIL] shared packages', output)
-        self.assertIn('[FAIL] claude slack@dotfiles', output)
-        self.assertIn('[FAIL] agy slack', output)
+        self.assertIn('[FAIL] claude frontend-design@dotfiles', output)
+        self.assertIn('[FAIL] agy frontend-design', output)
 
     def test_doctor_detects_and_reconcile_heals_modified_native_cache(self):
         self.install()
@@ -260,7 +265,7 @@ class PluginInstallation(unittest.TestCase):
     def test_agy_enables_disabled_plugin_retires_dropped_and_preserves_unmanaged(self):
         self.install()
         config_path = self.home / '.gemini/config/config.json'
-        config_path.write_text(json.dumps({'plugins': {'slack': {'enabled': False}}}))
+        config_path.write_text(json.dumps({'plugins': {'frontend-design': {'enabled': False}}}))
         retired = self.home / '.gemini/config/plugins/retired'
         retired.mkdir(parents=True)
         (retired / 'plugin.json').write_text(json.dumps({'name': 'retired', 'version': '0.1.0+dotfiles.0000000000000000'}))
@@ -269,21 +274,21 @@ class PluginInstallation(unittest.TestCase):
         (personal / 'plugin.json').write_text(json.dumps({'name': 'personal', 'version': '1.0.0'}))
         before_doc = self.snapshot()
         doc_out = self.manage('doctor', expected=1)
-        self.assertIn('[FAIL] agy slack', doc_out)
+        self.assertIn('[FAIL] agy frontend-design', doc_out)
         self.assertIn('retired', doc_out)
         self.assertEqual(before_doc, self.snapshot())
         before = (self.home / 'plugin-calls').read_text()
         self.manage('agy')
         calls = (self.home / 'plugin-calls').read_text()[len(before):].splitlines()
-        self.assertEqual(calls, ['agy plugin enable slack', 'agy plugin uninstall retired'])
+        self.assertEqual(calls, ['agy plugin enable frontend-design', 'agy plugin uninstall retired'])
         self.assertFalse(retired.exists())
         self.assertTrue((personal / 'plugin.json').is_file())
         self.manage('doctor')
 
     def test_agy_refuses_to_overwrite_unmanaged_plugin_with_same_name(self):
-        unmanaged = self.home / '.gemini/config/plugins/slack'
+        unmanaged = self.home / '.gemini/config/plugins/frontend-design'
         unmanaged.mkdir(parents=True)
-        (unmanaged / 'plugin.json').write_text(json.dumps({'name': 'slack', 'version': '9.9.9'}))
+        (unmanaged / 'plugin.json').write_text(json.dumps({'name': 'frontend-design', 'version': '9.9.9'}))
         output = self.manage('agy', expected=1)
         self.assertIn('not managed by dotfiles', output)
         self.assertEqual(json.loads((unmanaged / 'plugin.json').read_text())['version'], '9.9.9')

@@ -301,10 +301,9 @@ def export_skills(catalog):
         package = packages.package_path(catalog, plugin)
         if plugin.get("root_link"):
             links.append((package, Path.home() / plugin["root_link"], plugin))
-    for plugin, skill in packages.exported_skills(catalog):
+    for plugin, skill, host in packages.exported_skill_targets(catalog):
         package = packages.package_path(catalog, plugin)
-        for directory in (".agents", ".claude"):
-            links.append((package / "skills" / skill, Path.home() / directory / "skills" / skill, plugin))
+        links.append((package / "skills" / skill, Path.home() / host / "skills" / skill, plugin))
     # Preflight all destinations; allow only our releases and previous dotfiles-managed Codex cache links during migration.
     for source, destination, plugin in links:
         if destination.exists() and not destination.is_symlink():
@@ -326,7 +325,7 @@ def export_skills(catalog):
 def retire_links(catalog):
     # Remove exported links created by earlier releases for plugins dropped from the catalog or now installed natively by all clients, touching only symlinks resolving into the release store.
     releases = (packages.store_root() / "releases").resolve()
-    current_skills = {skill for _, skill in packages.exported_skills(catalog)}
+    current_skills = {(host, skill) for _, skill, host in packages.exported_skill_targets(catalog)}
     current_roots = {plugin["root_link"] for plugin in catalog["plugins"] if plugin.get("root_link")}
     candidates = set()
     for receipt in sorted(releases.glob("*/receipt.json")):
@@ -336,8 +335,10 @@ def retire_links(catalog):
             continue
         for plugin in plugins:
             for skill in plugin.get("skills", []):
-                if skill not in current_skills and re.fullmatch(r"[a-z0-9-]+", skill):
-                    candidates.update(Path.home() / directory / "skills" / skill for directory in (".agents", ".claude", ".gemini/config"))
+                if re.fullmatch(r"[a-z0-9-]+", skill):
+                    for _, host in packages.SKILL_HOSTS:
+                        if (host, skill) not in current_skills:
+                            candidates.add(Path.home() / host / "skills" / skill)
             root_link = plugin.get("root_link")
             if root_link and root_link not in current_roots and Path(root_link).name == root_link and root_link not in (".", ".."):
                 candidates.add(Path.home() / root_link)

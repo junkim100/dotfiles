@@ -34,23 +34,26 @@ def package_path(catalog, plugin):
     return release_path(catalog) / "plugins" / plugin["id"].split("@")[0]
 
 
-def exported_skills(catalog):
-    # Export a plugin's skills into ~/.agents/skills and ~/.claude/skills only when at least one client does not install that plugin natively. When Claude, Codex, and agy all install it natively, exporting creates duplicate skill listings.
-    pairs = []
+SKILL_HOSTS = (("claude", ".claude"), ("codex", ".agents"), ("agy", ".gemini/config"))
+
+
+def exported_skill_targets(catalog):
+    # Export a plugin's skills only into clients that do not install that plugin natively, avoiding duplicate skill listings.
+    targets = []
     for plugin in catalog["plugins"]:
-        if plugin["claude"] and plugin["codex"] and plugin["agy"]:
-            continue
-        for skill in plugin["skills"]:
-            pairs.append((plugin, skill))
-    return pairs
+        for client, host in SKILL_HOSTS:
+            if not plugin[client]:
+                for skill in plugin["skills"]:
+                    targets.append((plugin, skill, host))
+    return targets
 
 
 def exported_skill_documents(catalog):
-    # Canonical SKILL.md paths of exported plugin skills for plugins that Codex also installs natively.
+    # Canonical SKILL.md paths of plugin skills exported into ~/.agents/skills for plugins that Codex also installs natively.
     return sorted(
         str((package_path(catalog, plugin) / "skills" / skill / "SKILL.md").resolve())
-        for plugin, skill in exported_skills(catalog)
-        if plugin["codex"]
+        for plugin, skill, host in exported_skill_targets(catalog)
+        if host == ".agents" and plugin["codex"]
     )
 
 
