@@ -42,9 +42,9 @@ bash "$DOTFILES_DIR/ubuntu/install.sh"
 
 Ubuntu reports missing apt packages when passwordless sudo is unavailable. It exposes Ubuntu's `batcat` as `~/.local/bin/bat` without renaming the package-owned binary. `nvitop` uses uv, pipx, or a dedicated virtual environment under `~/.local/share/dotfiles/nvitop`, never apt or the system Python environment. The Conda installer supports Linux x86_64 and ARM64 and refuses to overwrite an incomplete installation.
 
-Configuration shared by two or more platforms lives under `common/`. This currently includes tmux, Bat, Ranger, Git defaults, and the Everforest Ghostty theme. Platform Git files include the shared defaults and remain available for platform-specific overrides. Compatibility symlinks at old paths keep existing installations working.
+Configuration shared by two or more platforms lives under `common/`. This currently includes Vim, tmux, shell aliases and background pull (`common/shell/`), `urlview` (`common/urlview/`), Bat, Ranger, Git defaults, and the Everforest Ghostty theme. Platform Git files include the shared defaults and remain available for platform-specific overrides. Compatibility symlinks at old paths keep existing installations working.
 
-The shared tmux installer links the canonical configuration and installs TPM, tmux-resurrect, and tmux-continuum. Sessions save every 15 minutes, restore when tmux starts, and start automatically after login on supported macOS and Linux systems.
+The shared tmux installer links the canonical configuration (`common/tmux/tmux.conf`), removes any retired `tmux-continuum` macOS LaunchAgent (`Tmux.Start.plist`), and reloads a running tmux server when present. Session persistence plugins (`tpm`, `tmux-resurrect`, `tmux-continuum`) are intentionally not installed.
 
 **LazyVim:**
 ```bash
@@ -63,13 +63,13 @@ The agent installer sets up shared skills and the delegation gate, runs `agents/
 
 Custom authored skills live under `agents/skills/`, including `conference-paper-review`, `doubt-driven-development`, `eval-weekly`, `interview`, `notion-writing`, `paper-study-notes`, `pr-review`, `pr-review-orchestrate`, `slack-pr-review`, `quiz`, and `test-audit`. `scripts/pr-review-dashboard` opens the terminal dashboard for the `slack-pr-review` loop (run it from the dotfiles folder, or with `--once` for a plain-text snapshot). The agent installer links each skill into `~/.agents/skills`, which Codex discovers directly, leaving room for machine-local skills in the same directory. The Claude Code installer links the same skill directories directly into `~/.claude/skills`, and the agy installer into `~/.gemini/config/skills`.
 
-Third-party plugins are declared once in [`agents/plugins/catalog.json`](agents/plugins/catalog.json). The shared installer verifies pinned upstream archives, stores complete packages under `~/.local/share/agent-plugins`, configures the same local marketplace for Claude and Codex, and installs the same pinned packages into agy via `agy plugin install`. Plugins installed natively by all three clients are loaded directly from each client's native plugin store without exporting duplicate skill symlinks into `~/.agents/skills`. Run `python3 agents/plugins/manage.py doctor` for a read-only runtime health check. frontend-design, Context7, Playwright, Slack, GitHub (OAuth), and Notion (OAuth, MCP-only) are covered. The catalog also leaves Slack's app-building skills out of the release, strips Notion's bundled template skills, and turns off OpenAI's document plugins in Codex. See the [support matrix and update workflow](agents/plugins/README.md) for per-agent runtime requirements and authentication limits. This shared inventory covers dotfiles-managed capabilities; application-managed connectors and synced caches keep their own lifecycle.
+Third-party plugins are declared once in [`agents/plugins/catalog.json`](agents/plugins/catalog.json). The shared installer verifies pinned upstream archives, stores complete packages under `~/.local/share/agent-plugins`, configures the same local marketplace for Claude and Codex, and installs agy-compatible packages via `agy plugin install`. Portable skills are exported only into clients that do not install a plugin natively (for example, `slack-messaging` and `slack-search` into `~/.gemini/config/skills/` for agy), avoiding duplicate skill listings. Run `python3 agents/plugins/manage.py doctor` for a read-only runtime health check. frontend-design, Context7, Playwright, Slack, GitHub (OAuth), and Notion (OAuth, MCP-only) are covered; on agy, GitHub and Slack use machine-local entries in `~/.gemini/config/mcp_config.json` configured with `agents/agy/setup-mcp.py`. The catalog also leaves Slack's app-building skills out of the release, strips Notion's bundled template skills, and turns off OpenAI's document plugins in Codex. See the [support matrix and update workflow](agents/plugins/README.md) for per-agent runtime requirements and authentication limits. This shared inventory covers dotfiles-managed capabilities; application-managed connectors and synced caches keep their own lifecycle.
 
 [Graphify](https://github.com/Graphify-Labs/graphify) builds a queryable code graph with tree-sitter and no model. `agents/graphify/install.sh` pins one version of its CLI with `uv tool install`, replacing any other installed version, and skips with a warning when `uv` is missing. It generates Graphify's cross-agent skill once under `~/.local/share/agent-plugins/graphify/<version>` and links that copy into `~/.agents/skills`, `~/.claude/skills`, and `~/.gemini/config/skills`. Graphify's own per-client installer is not used because it also writes `~/.claude/CLAUDE.md`, and per-project hooks and instruction-file sections are left for you to add in a project when you want them. Raise `GRAPHIFY_VERSION` in the installer to upgrade.
 
 `doubt-driven-development` checks consequential assumptions with focused reproductions, fixtures, or source traces before relying on them. The shared global instructions require automatic use when a wrong assumption could invalidate results, lose data, waste an expensive run, or cause substantial rework. It reuses existing verification and does not initiate reviewer orchestration. The skill is a lightweight adaptation of [Addy Osmani's workflow](https://github.com/addyosmani/agent-skills/blob/main/skills/doubt-driven-development/SKILL.md).
 
-`notion-writing` keeps Notion formatting from showing up as plain text. `agents/AGENTS.md` tells every agent to use it before any Notion write, and its lint script behaves the same under Claude Code and Codex.
+`notion-writing` keeps Notion formatting from showing up as plain text. `agents/AGENTS.md` tells every agent to use it before any Notion write, and its lint script behaves the same under Claude Code, Codex, and agy.
 
 `test-audit` is a portable adaptation of OpenClaw's test-quality skill. It applies lightweight checks when writing, modifying, or reviewing tests, and reserves broader audits for requests that include that scope. Its description supports automatic selection, reinforced by a rule in `agents/AGENTS.md`. Future agents can use the same skill through a supported discovery path; agents with different locations need an installer link, and those with separate global instructions need an equivalent rule for explicit automatic-use guidance.
 
@@ -84,7 +84,7 @@ Claude Code 2.1.285 or later is required. Project instructions are configured to
 bash "$DOTFILES_DIR/agents/agy/install.sh"
 ```
 
-`agents/agy/` installs [Antigravity CLI](https://antigravity.google/docs/cli/reference) when `agy` is missing. It reads Google's release manifest for the platform, verifies the archive's SHA-512, and installs the binary into `~/.local/bin/agy`. Google's own install script is not used because it runs `agy install`, which edits shell profiles that this repository links. An existing `agy` is reused because it updates itself in the background. The installer links `agents/AGENTS.md` into `~/.gemini/AGENTS.md` and the custom skills into `~/.gemini/config/skills`, which the CLI and the Antigravity app share. It refuses to replace a hand-written `~/.gemini/AGENTS.md`; move those rules into `agents/AGENTS.md` or `~/.gemini/config/rules` first. It merges `agents/agy/settings.json` into `~/.gemini/antigravity-cli/settings.json` with `agents/merge-settings.py`, links `agents/eval-wiki-hook` to `~/.local/bin/eval-wiki-hook`, and merges the `jev-observe` and `eval-wiki` hooks into `~/.gemini/config/hooks.json`. Run `agents/install.sh` or `agents/plugins/install.sh` for the shared plugin catalog, and run `agy` once to sign in with Google. The shared shell aliases add `agyyolo`, which starts agy with `--dangerously-skip-permissions` to approve every tool request without asking, as `codexyolo` does for Codex.
+`agents/agy/` installs [Antigravity CLI](https://antigravity.google/docs/cli/reference) when `agy` is missing. It reads Google's release manifest for the platform, verifies the archive's SHA-512, and installs the binary into `~/.local/bin/agy`. Google's own install script is not used because it runs `agy install`, which edits shell profiles that this repository links. An existing `agy` is reused because it updates itself in the background. The installer links `agents/AGENTS.md` into `~/.gemini/AGENTS.md` and the custom skills into `~/.gemini/config/skills`, which the CLI and the Antigravity app share. It refuses to replace a hand-written `~/.gemini/AGENTS.md`; move those rules into `agents/AGENTS.md` or `~/.gemini/config/rules` first. It merges `agents/agy/settings.json` into `~/.gemini/antigravity-cli/settings.json` with `agents/merge-settings.py`, links `agents/eval-wiki-hook` to `~/.local/bin/eval-wiki-hook` (also registered for Codex `SessionStart` and `UserPromptSubmit` hooks so sessions in `eval/wbl-eval` receive the eval wiki context), and merges the `jev-observe` and `eval-wiki` hooks into `~/.gemini/config/hooks.json`. Run `agents/install.sh` or `agents/plugins/install.sh` for the shared plugin catalog, run `agy` once to sign in with Google, and run `agents/agy/setup-mcp.py` (`slack`, `github`, or `all`, plus `--manifest` for the Slack App manifest) to configure and verify machine-local Slack and GitHub entries in `~/.gemini/config/mcp_config.json`. The shared shell aliases add `agyyolo`, which starts agy with `--dangerously-skip-permissions` to approve every tool request without asking, as `codexyolo` and `claudeyolo` do for Codex and Claude Code.
 
 **Claude Code:**
 ```bash
@@ -100,7 +100,10 @@ agents/
 ├── install.sh
 ├── merge-settings.py
 ├── skills/
+├── graphify/
+│   └── install.sh
 ├── plugins/
+│   ├── README.md
 │   ├── catalog.json
 │   ├── install.sh
 │   ├── manage.py
@@ -110,7 +113,8 @@ agents/
 ├── agy/
 │   ├── install.sh
 │   ├── register-hooks.py
-│   └── settings.json
+│   ├── settings.json
+│   └── setup-mcp.py
 ├── claude-code/
 │   ├── install.sh
 │   ├── settings.json
@@ -132,12 +136,12 @@ Run the location-independent repository check before pushing configuration chang
 "$DOTFILES_DIR/scripts/check"
 ```
 
-It verifies the shared-configuration symlinks, shell syntax, and tmux settings, and runs every parent-repository installer with `--dry-run` against a temporary home. Because `scripts/link-file` rejects a missing source even in a dry run, this also checks tracked link sources. Isolated command stubs test installation and rerun behavior, failed downloads and package commands, Claude plugin detection, argument handling, temporary-file cleanup, and previews that must not invoke package managers or agent CLIs. These tests do not install real packages or contact the network.
+It verifies the shared-configuration symlinks, shell/Python/Ruby syntax, Git config includes, Bat config, and tmux settings, and runs every parent-repository installer with `--dry-run` against a temporary home. Because `scripts/link-file` rejects a missing source even in a dry run, this also checks tracked link sources. Isolated test suites (`installers.sh`, `graphify.sh`, `plugins.py`, `claude-settings.py`, `agy-hooks.py`, and `manage.py check`) test installation and rerun behavior, failed downloads and package commands, settings merging, hooks, MCP setup, plugin packaging, and previews that must not invoke package managers or agent CLIs. These tests do not install real packages or contact the network.
 
-It also checks every custom skill's front matter against the Agent Skills format (`scripts/tests/skills.py`), rejects em and en dashes in tracked text (`scripts/tests/prose.py`), and, where Claude Code is installed, validates the deployed plugin marketplace with `claude plugin validate`.
+It also checks every custom skill's front matter and `openai.yaml` against the Agent Skills format (`scripts/tests/skills.py`), rejects em and en dashes in tracked text (`scripts/tests/prose.py`), and, where Claude Code is installed, validates the deployed plugin marketplace with `claude plugin validate`.
 
 The platform installers set `core.hooksPath` to `scripts/git-hooks`. Its pre-push hook runs `scripts/check`, because every machine fast-forwards to `main` within an hour, and its commit-msg hook applies the dash rule to commit messages. Skip the check once with `git push --no-verify`.
 
 GitHub Actions runs the same check on every push and pull request, and weekly on macOS, defined in `.github/workflows/check.yml`. Dependabot proposes updates to the workflow actions and the `lazyvim` submodule.
 
-`scripts/upstream-report` lists upstream releases newer than the pinned plugin sources and Graphify, and newer than the Claude Code and Codex CLIs on this machine. It upgrades nothing. `.github/workflows/upstream.yml` runs it weekly and keeps one open issue up to date when something is newer.
+`scripts/upstream-report` lists upstream releases newer than the pinned plugin sources and Graphify, and newer than the Claude Code, Codex, and agy CLIs on this machine. It upgrades nothing. `.github/workflows/upstream.yml` runs it weekly, keeps one open issue up to date when something is newer, and closes it when everything is current.

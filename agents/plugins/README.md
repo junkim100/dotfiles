@@ -30,9 +30,11 @@ The migration accepts the previous dotfiles-managed links into Codex's cache and
 | frontend-design | Native plugin | Native plugin | Native plugin |
 | Context7 | Native MCP plugin | Native MCP plugin | Native MCP plugin |
 | Playwright | Native MCP plugin | Native MCP plugin | Native MCP plugin |
-| Slack | Native plugin (messaging and search skills + MCP) | Native plugin (messaging and search skills + MCP) | Native plugin (messaging and search skills + MCP) |
-| GitHub | Native OAuth MCP plugin | Native OAuth MCP plugin | Native OAuth MCP plugin |
+| Slack | Native plugin (messaging and search skills + MCP) | Native plugin (messaging and search skills + MCP) | Exported skills + local MCP (`agents/agy/setup-mcp.py slack`) |
+| GitHub | Native OAuth MCP plugin | Native OAuth MCP plugin | Local MCP (`agents/agy/setup-mcp.py github`) or `gh` CLI |
 | Notion | Native OAuth MCP plugin (MCP-only) | Native OAuth MCP plugin (MCP-only) | Native OAuth MCP plugin (MCP-only) |
+
+GitHub (`https://api.githubcopilot.com/mcp/`) and Slack (`https://mcp.slack.com/mcp`) reject open OAuth dynamic registration, so `catalog.json` marks them `"agy": false` and `agents/agy/setup-mcp.py` writes and verifies machine-local entries in `~/.gemini/config/mcp_config.json` (never tracked in Git). Slack's portable skills (`slack-messaging` and `slack-search`) are exported into `~/.gemini/config/skills/` automatically without duplicating native installs in Claude Code or Codex.
 
 Graphify is a pinned command-line tool whose skill is generated at install time, not an upstream plugin package, so [`agents/graphify/install.sh`](../graphify/install.sh) owns it instead of this catalog.
 

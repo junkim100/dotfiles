@@ -92,11 +92,9 @@ run_installer "$DOTFILES_DIR/common/tmux/install.sh"
 
 # Ghostty
 step "Ghostty"
-run mkdir -p "$HOME/.config/ghostty/themes"
 link_file "$SCRIPT_DIR/ghostty-config" "$HOME/.config/ghostty/config"
 link_file "$DOTFILES_DIR/common/ghostty/themes/everforest-dark.txt" "$HOME/.config/ghostty/themes/everforest-dark.txt"
 # macOS also reads (and "Open Config"/Cmd+, edits) the Application Support path
-run mkdir -p "$HOME/Library/Application Support/com.mitchellh.ghostty"
 link_file "$SCRIPT_DIR/ghostty-config" "$HOME/Library/Application Support/com.mitchellh.ghostty/config"
 
 # Install the pinned Neovim binary and restore the exact LazyVim plugin revisions.
@@ -107,14 +105,16 @@ run bash "$DOTFILES_DIR/lazyvim/install.sh"
 # Suppress the "Last login: ..." banner login(1) prints for every new login shell,
 # which ghostty starts for every window and tab. The file only has to exist.
 step "Terminal utilities"
-run touch "$HOME/.hushlogin"
+if [[ -e $HOME/.hushlogin ]]; then
+  skip "$HOME/.hushlogin already exists"
+else
+  run touch "$HOME/.hushlogin"
+fi
 
 # bat
-run mkdir -p "$HOME/.config/bat"
 link_file "$DOTFILES_DIR/common/bat/config" "$HOME/.config/bat/config"
 
 # Ranger
-run mkdir -p "$HOME/.config/ranger"
 link_file "$DOTFILES_DIR/common/ranger/rc.conf" "$HOME/.config/ranger/rc.conf"
 
 # urlview, for the tmux URL picker on prefix + u

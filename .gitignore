@@ -1,6 +1,17 @@
 # NFS silly-rename temp files
 .nfs*
 
+# macOS and editor temp files
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Local environment and machine-local agent settings
+.env
+.env.*
+.claude/settings.local.json
+
 # Claude Code hook logs
 **/.claude/hooks/.logs/
 

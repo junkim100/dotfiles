@@ -23,11 +23,9 @@ link_file "$SCRIPT_DIR/.bashrc" "$HOME/.bashrc"
 link_file "$DOTFILES_DIR/common/vim/vimrc" "$HOME/.vimrc"
 
 # bat config
-run mkdir -p "$HOME/.config/bat"
 link_file "$DOTFILES_DIR/common/bat/config" "$HOME/.config/bat/config"
 
 # Ranger config
-run mkdir -p "$HOME/.config/ranger"
 link_file "$DOTFILES_DIR/common/ranger/rc.conf" "$HOME/.config/ranger/rc.conf"
 
 # urlview, for the tmux URL picker on prefix + u
