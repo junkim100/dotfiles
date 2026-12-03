@@ -1,19 +1,14 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # PreToolUse observer for the Orca delegation gate.
 #
-# Registered against the shell tool in Claude Code, Codex, and agy, so this runs
-# on EVERY shell command an agent issues. It must do almost nothing on the
-# overwhelming majority of calls, and it must never block or fail a tool call:
-# losing an audit line is free, stalling an agent is not. Every path exits 0.
+# Registered against the shell tool in Claude Code, Codex, and agy, so this runs on every shell command an agent issues. The fast path uses only shell builtins with zero subprocesses, and every path exits 0 so logging never stalls an agent.
 #
-# Observe only. It records that a dispatch happened and whether the gate had
-# been consulted, so compliance can be measured before anyone decides whether
-# to enforce it. To turn this into a block, exit non-zero in the record step.
+# Observe only: records each `orchestration worker-start` dispatch and the latest recorded `jev-delegation` verdict in `~/.local/share/jev-delegation/dispatches.jsonl`.
 #
 # Usage: jev-observe --agent claude|codex|agy
 
 AGENT=unknown
-case "$1" in --agent) AGENT=${2:-unknown} ;; esac
+case "${1:-}" in --agent) AGENT=${2:-unknown} ;; esac
 
 finish_observe() {
   # agy PreToolUse hooks fail closed without a decision; "allow" delegates to the next hook or default policy without auto-approving.
@@ -23,58 +18,95 @@ finish_observe() {
   exit 0
 }
 
-# Consume stdin, but never wait on it forever. A hook that leaves the payload
-# unread can hand the caller a broken pipe, while a plain `cat` blocks until EOF
-# and would hang the agent's tool call if stdin is never closed. Codex hook
-# entries carry no timeout field, so the bound has to live here rather than in
-# the registration. A timed-out read just yields an empty payload and we exit.
+# Consume stdin with a bounded timeout so the caller never sees a broken pipe and a stalled stdin never hangs the tool call.
 PAYLOAD=""
 IFS= read -r -d "" -t 5 PAYLOAD 2>/dev/null || true
 
-# Fast path. Substring test in the shell, no JSON parsing, no subprocess.
-# Both words are required and in order, so a jev-delegation call that merely
-# mentions worker-start in its task text is not logged as a real dispatch.
+# Fast path: substring test in the shell, no JSON parsing, no subprocess. Both words are required in order so a `jev-delegation` call mentioning worker-start in its task text is not logged as a dispatch.
 case "$PAYLOAD" in
   *orchestration*worker-start*) ;;
   *) finish_observe ;;
 esac
 
-SHARE="$HOME/.local/share/jev-delegation"
-LOG="$SHARE/dispatches.jsonl"
-DECISIONS="$SHARE/decisions.jsonl"
-
+# Slow path: only runs on real worker-start dispatches. Use python3 when available for exact JSON parsing and escaping.
 {
-  mkdir -p "$SHARE" 2>/dev/null
+  if command -v python3 >/dev/null 2>&1; then
+    JEV_AGENT="$AGENT" JEV_PWD="$PWD" JEV_PAYLOAD="$PAYLOAD" python3 -c '
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
 
-  # Orca task ids look like task_<hex>. Absent for an ad hoc dispatch.
-  TASK=$(printf '%s' "$PAYLOAD" | grep -oE 'task_[0-9a-f]{6,}' | head -1)
-  [ -n "$TASK" ] || TASK=none
+share = Path.home() / ".local/share/jev-delegation"
+share.mkdir(parents=True, exist_ok=True)
+log_path = share / "dispatches.jsonl"
+decisions_path = share / "decisions.jsonl"
 
-  # agy runs hooks from the hooks.json directory and passes the workspace cwd in the JSON payload.
-  RUN_CWD="$PWD"
-  if [ "$AGENT" = "agy" ]; then
-    PAYLOAD_CWD=$(printf '%s' "$PAYLOAD" | sed -nE 's/.*"cwd"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -1)
-    [ -n "$PAYLOAD_CWD" ] && RUN_CWD="$PAYLOAD_CWD"
+agent = os.environ.get("JEV_AGENT", "unknown")
+raw_payload = os.environ.get("JEV_PAYLOAD", "")
+run_cwd = os.environ.get("JEV_PWD", "")
+
+try:
+    parsed = json.loads(raw_payload) if raw_payload.strip() else {}
+except Exception:
+    parsed = {}
+
+if isinstance(parsed, dict) and isinstance(parsed.get("cwd"), str) and parsed["cwd"]:
+    run_cwd = parsed["cwd"]
+
+task_match = re.search(r"task_[0-9a-f]{6,}", raw_payload)
+task = task_match.group(0) if task_match else "none"
+
+last = "none"
+count = 0
+if decisions_path.is_file():
+    lines = [line for line in decisions_path.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+    count = len(lines)
+    if lines:
+        try:
+            verdict = json.loads(lines[-1]).get("decision")
+            if verdict in ("DELEGATE", "FLAT", "UNAVAILABLE"):
+                last = verdict
+        except Exception:
+            for candidate in ("DELEGATE", "FLAT", "UNAVAILABLE"):
+                if candidate in lines[-1]:
+                    last = candidate
+                    break
+
+entry = {
+    "t": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "a": agent,
+    "task": task,
+    "last": last,
+    "n": count,
+    "cwd": run_cwd,
+}
+with log_path.open("a", encoding="utf-8") as stream:
+    stream.write(json.dumps(entry, separators=(",", ":")) + "\n")
+'
+  else
+    SHARE="$HOME/.local/share/jev-delegation"
+    LOG="$SHARE/dispatches.jsonl"
+    DECISIONS="$SHARE/decisions.jsonl"
+    mkdir -p "$SHARE"
+    TASK=$(printf '%s' "$PAYLOAD" | grep -oE 'task_[0-9a-f]{6,}' | head -1)
+    [ -n "$TASK" ] || TASK=none
+    LAST=none
+    COUNT=0
+    if [ -s "$DECISIONS" ]; then
+      COUNT=$(wc -l < "$DECISIONS" | tr -d ' ')
+      LAST_LINE=$(tail -1 "$DECISIONS")
+      case "$LAST_LINE" in
+        *'"decision"'*'"DELEGATE"'*) LAST=DELEGATE ;;
+        *'"decision"'*'"FLAT"'*) LAST=FLAT ;;
+        *'"decision"'*'"UNAVAILABLE"'*) LAST=UNAVAILABLE ;;
+      esac
+    fi
+    printf '{"t":"%s","a":"%s","task":"%s","last":"%s","n":%s,"cwd":"%s"}\n' \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AGENT" "$TASK" "$LAST" "${COUNT:-0}" "$PWD" \
+      >> "$LOG"
   fi
-
-  # Whether the gate was consulted at all, and what it last said. The verdicts
-  # carry no timestamp, so this is deliberately a weak signal: it answers "was
-  # the gate used" rather than "was it used for this exact dispatch".
-  LAST=none
-  COUNT=0
-  if [ -s "$DECISIONS" ]; then
-    COUNT=$(wc -l < "$DECISIONS" 2>/dev/null | tr -d ' ')
-    case "$(tail -1 "$DECISIONS" 2>/dev/null)" in
-      *'"decision":"DELEGATE"'*) LAST=DELEGATE ;;
-      *'"decision":"FLAT"'*) LAST=FLAT ;;
-    esac
-  fi
-
-  # One short line, one write, appended. Small enough that concurrent appends
-  # from parallel agents interleave safely without a lock.
-  printf '{"t":"%s","a":"%s","task":"%s","last":"%s","n":%s,"cwd":"%s"}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AGENT" "$TASK" "$LAST" "${COUNT:-0}" "$RUN_CWD" \
-    >> "$LOG"
 } 2>/dev/null
 
 finish_observe

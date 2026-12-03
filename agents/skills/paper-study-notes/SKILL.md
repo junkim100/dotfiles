@@ -1,6 +1,6 @@
 ---
 name: paper-study-notes
-description: Turn an academic paper into reading-group teaching notes - a bulleted, example-dense reconstruction built to be presented from, not read silently. Use this skill whenever the user gives a paper title, arXiv link, or PDF and wants to prepare to present it, teach it to a study group, walk a team through it, or make structured study notes - even if they just say "make notes on this paper," "help me present X," "summarize this for our reading group," or paste a link and ask what it says. Triggers on requests to study, present, or deeply digest a specific paper, not on quick one-line factual lookups.
+description: Turn an academic paper (title, arXiv link, or PDF) into bulleted, example-dense reading-group teaching notes built to present from. Use when the user asks to study, present, teach, or make structured notes on a paper. Not for peer review or acceptance scoring (use conference-paper-review) or quick one-line factual lookups.
 ---
 
 # Paper Study Notes
@@ -62,46 +62,7 @@ Write `<short-paper-name>-study-notes.md` in the chosen output directory and lin
 
 ## Output structure
 
-The **four-beat spine is fixed**; the **section labels adapt** to the paper type. A benchmark paper, a method paper, and a theory paper populate the middle differently - use whatever labels fit, but preserve the logical flow.
-
-```
-# <N>. <Short Name> (<Venue Year>)
-**<Full Paper Title>**
-- <Authors, affiliation>
-- <arXiv / paper link>
-- <code or dataset link>
-
-## 0. Intro
-[Figure 1: <teaser - the diagram that captures the paper at a glance>]
-- <one-line positioning in the lineage>
-- Limitations of prior work
-    - <each gap, explained - not just named>
-    - <optional: a concrete worked example showing why the gap matters>
-- What <Name> does differently  (or: Key ideas)
-    - <each contribution>
-
-## 1. <Dataset / Benchmark / Setup / Approach>   <- "what they built"
-### <Tasks / Data / Components>
-- <exact counts, category lists, structure>
-### <Sub-breakdown: e.g. Tools, Environments, Examples>
-- <real quoted example(s) + tables>
-
-## 2. <Methodology / Evaluation>   <- "how they measure / how it works"
-### Metrics
-- <each metric defined precisely>
-### <Mechanisms: Attacks / Defenses / Judge / Training / etc.>
-- <how it works AND why>
-### <Validation, if the paper has it>
-
-## 3. Results
-- <numbered key findings>
-- <headline numbers called out inline; mark [verify] if not yet confirmed>
-[Table N: <the paper's main results table - pasted, not retyped>]
-- <breakdowns / ablations worth noting>
-
-## 4. Limitations   (+ follow-up work if relevant)
-- <each limitation, paper-sourced where possible - terse is fine>
-```
+The **four-beat spine is fixed** (`§0 Intro`, `§1 What they built`, `§2 How they measure / how it works`, `§3 Results`, `§4 Limitations`); the **section labels adapt** to the paper type. Read `references/template.md` for the full annotated skeleton (and its method-paper variant) rather than repeating it from memory.
 
 ## Adapting the spine to the paper type
 

@@ -185,6 +185,7 @@ assert hooks["jev-observe"]["PreToolUse"][0]["matcher"] == "run_command"
 assert "--agent agy" in hooks["jev-observe"]["PreToolUse"][0]["hooks"][0]["command"]
 assert "agy-session-start" in hooks["eval-wiki"]["SessionStart"][0]["command"]
 PY
+[[ $(readlink "$agy_home/.local/bin/jev-observe") == "$DOTFILES_DIR/agents/jev-delegation/jev-observe" ]] || fail "agy installer did not link jev-observe"
 [[ $(readlink "$agy_home/.local/bin/eval-wiki-hook") == "$DOTFILES_DIR/agents/eval-wiki-hook" ]] || fail "agy installer did not link eval-wiki-hook"
 for skill in "$DOTFILES_DIR"/agents/skills/*/; do
   [[ $(readlink "$agy_home/.gemini/config/skills/$(basename "$skill")") == "${skill%/}" ]] || fail "agy installer did not link $skill"
@@ -320,7 +321,14 @@ CLAUDE
     ln -s "$DOTFILES_DIR/scripts/tests/plugin-cli.py" "$combined_bin/$tool"
   done
   ln -s "$(command -v python3)" "$combined_bin/python3"
-  ln -s "$(command -v python3)" "$combined_home/.local/share/jev-delegation/venv/bin/python"
+  cat > "$combined_home/.local/share/jev-delegation/venv/bin/python" <<'PY'
+#!/bin/sh
+exit 0
+PY
+  chmod +x "$combined_home/.local/share/jev-delegation/venv/bin/python"
+  python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$DOTFILES_DIR/agents/jev-delegation/requirements.txt" > "$combined_home/.local/share/jev-delegation/venv/.requirements.sha256"
+  orca_account="$combined_home/Library/Application Support/orca/codex-accounts/acct-test/home"
+  mkdir -p "$orca_account"
   HOME="$combined_home" python3 "$DOTFILES_DIR/scripts/tests/plugin-cli.py" seed
   for attempt in 1 2; do
     HOME="$combined_home" CODEX_HOME="$custom_codex_home" PATH="$combined_bin:$claude_bin:$agent_bin" \
@@ -329,7 +337,7 @@ CLAUDE
   done
   [[ ! -e $combined_home/downloads ]] || fail "combined installer replaced the existing Codex"
   [[ ! -e $combined_home/.claude/CLAUDE.md && ! -L $combined_home/.claude/CLAUDE.md ]] || fail "old Claude instructions remain"
-  for installed in "$combined_home/.codex/AGENTS.md" "$custom_codex_home/AGENTS.md" "$orca_home/AGENTS.md" "$combined_home/.claude/rules/agents.md" "$combined_home/.gemini/AGENTS.md"; do
+  for installed in "$combined_home/.codex/AGENTS.md" "$custom_codex_home/AGENTS.md" "$orca_home/AGENTS.md" "$orca_account/AGENTS.md" "$combined_home/.claude/rules/agents.md" "$combined_home/.gemini/AGENTS.md"; do
     [[ $(readlink "$installed") == "$DOTFILES_DIR/agents/AGENTS.md" ]] || fail "global instructions do not share one source: $installed"
   done
   [[ -f $combined_home/.claude/settings.json && ! -L $combined_home/.claude/settings.json ]] || fail "Claude settings link was not replaced with a real file"

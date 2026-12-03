@@ -43,7 +43,7 @@ When the index does not surface something, search it with `orca search "<identif
 
 Read the installed Slack search skill, then use the connected search and thread tools. Results are large and may be saved to a file; read that file with a filter rather than searching again. If a cursor fails with `invalid_cursor`, narrow the date range and search again.
 
-1. Search the user's own messages in the window with `from:<@ID> after:<date>` and `channel_types: public_channel,private_channel`. An unrestricted search also returns DM small talk, login codes, and pasted credentials. Open DMs only with a specific identifier in hand. Read the full thread for every hit that matters, because a thread started earlier may hold this week's decisive reply. The user's ID is in the Slack tool descriptions under Claude Code. In Codex, get it from `slack_read_user_profile` with no arguments.
+1. Search the user's own messages in the window with `from:<@ID> after:<date>` and `channel_types: public_channel,private_channel`. An unrestricted search also returns DM small talk, login codes, and pasted credentials. Open DMs only with a specific identifier in hand. Read the full thread for every hit that matters, because a thread started earlier may hold this week's decisive reply. The user's ID is in the Slack tool descriptions under Claude Code; in Codex or agy, get it from `slack_read_user_profile` with no arguments.
 2. Search each PR number from the requested group, and any PR with no recorded GitHub review from the user. Approvals such as `LGTM` often live only in a thread.
 3. Search the workstream names and identifiers from the sessions. Requests from other teams that the user ran on their behalf count as work.
 
@@ -51,7 +51,7 @@ Capture the user's role, the decision, any blocker, and any follow-up that chang
 
 ## Google Calendar
 
-Call `list_events` once on the primary calendar with `startTime`, `endTime` (local time, no offset), and `orderBy: startTime`. In Codex the tool is `mcp__codex_apps__google_calendar_search_events`, with `time_min` and `time_max` (RFC3339), `calendar_id: primary`, and `timezone_str: Asia/Seoul`, and you follow `next_page_token`. The result is long, so do not repeat it.
+Call `list_events` once on the primary calendar with `startTime`, `endTime` (local time, no offset), and `orderBy: startTime`. In Codex the tool is `mcp__codex_apps__google_calendar_search_events`, with `time_min` and `time_max` (RFC3339), `calendar_id: primary`, and `timezone_str: Asia/Seoul`, and you follow `next_page_token`. In agy, skip calendar if no Google Calendar MCP is connected and record the gap. The result is long, so do not repeat it.
 
 Use it to confirm, not to list. A `Recording` or `Chat` attachment shows a meeting took place; the event alone shows only that it was scheduled, and `responseStatus: declined` means the user did not attend. An event's title does not say who presented or what was decided, so follow up in Slack or Notion before reporting anything from it. Skip routine series: daily and weekly meetings, all-hands, meals, focus time, and 1:1s. Study sessions and research meetings are the useful ones. An interview on the calendar marks something to leave out. Attached notes may sit in a Workspace account the Drive connector cannot reach; on `Requested entity was not found`, move on.
 
@@ -61,7 +61,7 @@ Use `notion-search` with an empty `query`, `filters.created_by_user_ids: ["me"]`
 
 Read the wiki as an index to evidence, not a replacement for live Notion and Slack. Grep these large files rather than reading them: `weekly-meeting-logs.md` locates report history, `raw-source-status.md` describes coverage limits, and `raw-manifest.md` maps `raw/...` citations to original URLs. Verify claims used in the entry.
 
-Agent memory under `~/.claude/projects/-Users-junkim-solar-system/memory/` records the state of ongoing work and a few private sources that this public skill leaves out. Claude Code loads its index automatically, and Codex and other agents do not, so read `MEMORY.md` there yourself and open the entries that matter, starting with `reference_eval_weekly_notion.md`. Treat it as a lead and confirm status from GitHub or the artifact it names.
+Agent memory under `~/.claude/projects/<encoded-solar-system-path>/memory/` (for example `-Users-<user>-solar-system`) records the state of ongoing work and local context kept outside this repository. Claude Code loads its index automatically, and Codex and agy do not, so read `MEMORY.md` there yourself and open the entries that matter, starting with `reference_eval_weekly_notion.md`. Treat it as a lead and confirm status from GitHub or the artifact it names.
 
 ## Coverage check
 

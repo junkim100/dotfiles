@@ -10,6 +10,11 @@
       "repo": "slackapi/slack-mcp-plugin",
       "revision": "b073ebc2fc500b52e781f5fd17ebb9ad462363dc",
       "sha256": "84eed5214e68400f6aca0330f555c19ae4fe798bf0dc3cbef97a72151afb3c56"
+    },
+    "notion": {
+      "repo": "makenotion/claude-code-notion-plugin",
+      "revision": "8d1057e90ecb0cc69e2ac48b1680093b3dbe7f6f",
+      "sha256": "0aa281a061fb27cad3638122c6502a9ade284c609d3cef2ede9ba28d187ee933"
     }
   },
   "plugins": [
@@ -33,7 +38,7 @@
       "codex": true,
       "agy": true,
       "skills": [],
-      "limitations": "MCP plugin, not a skill. Additional agents need an MCP adapter; authentication, when required, is local to each client.",
+      "limitations": "MCP plugin, not a skill. Authentication, when required, is local to each client.",
       "legacy_id": "context7@claude-plugins-official",
       "source": "official",
       "path": "external_plugins/context7",
@@ -46,7 +51,7 @@
       "codex": true,
       "agy": true,
       "skills": [],
-      "limitations": "MCP plugin requiring Node and browser dependencies. Additional agents need an MCP adapter.",
+      "limitations": "MCP plugin requiring Node and browser dependencies.",
       "legacy_id": "playwright@claude-plugins-official",
       "source": "official",
       "path": "external_plugins/playwright",
@@ -76,9 +81,36 @@
       "path": ".",
       "version": "1.4.1",
       "mcp": true
+    },
+    {
+      "id": "github@dotfiles",
+      "claude": true,
+      "codex": true,
+      "agy": true,
+      "skills": [],
+      "limitations": "Remote GitHub MCP plugin configured for OAuth (PAT headers stripped). OAuth sign-in is local to each client.",
+      "legacy_id": "github@claude-plugins-official",
+      "source": "official",
+      "path": "external_plugins/github",
+      "version": "0.0.0",
+      "mcp": true,
+      "strip_mcp_headers": true
+    },
+    {
+      "id": "notion@dotfiles",
+      "claude": true,
+      "codex": true,
+      "agy": true,
+      "skills": [],
+      "limitations": "Remote Notion MCP plugin using OAuth; bundled template skills and commands are omitted in favor of the custom notion-writing skill. OAuth sign-in is local to each client.",
+      "legacy_id": "notion@claude-plugins-official",
+      "source": "notion",
+      "path": ".",
+      "version": "0.1.1",
+      "mcp": true,
+      "mcp_only": true
     }
   ],
-  "package_format": 2,
   "codex_disabled_plugins": [
     "documents@openai-primary-runtime",
     "pdf@openai-primary-runtime",

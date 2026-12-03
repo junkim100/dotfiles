@@ -3,7 +3,7 @@
 
 The user's silent edits to a published entry are the best signal of their style, so each run saves its own last write and the next run compares that with the page. Both files should be the section as Notion's fetch returns it, so the comparison shows real edits rather than Markdown spelling differences.
 
-Standard library only. Saved entries live in ~/.local/state/eval-weekly/published, outside the public repository.
+Standard library only. Saved entries live in ~/.local/state/eval-weekly/published, outside the repository.
 
     entry_history.py save --friday 2026-11-06 --file section.md
     entry_history.py diff --friday 2026-11-06 --file section_now.md

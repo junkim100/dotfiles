@@ -1,6 +1,6 @@
 ---
 name: test-audit
-description: Apply lightweight test-quality checks when writing, modifying, or reviewing tests, including regression tests during bug fixes. Audit an existing suite when asked to assess its quality or coverage. Keep ordinary work scoped to the tests involved in the task.
+description: Apply lightweight test-quality checks when writing, modifying, or reviewing tests (including regression tests during bug fixes), or audit a broader suite when explicitly asked. Not needed for changes that do not involve tests.
 license: MIT
 ---
 

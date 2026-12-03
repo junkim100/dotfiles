@@ -1,0 +1,4 @@
+interface:
+  display_name: "Doubt-Driven Development"
+  short_description: "Verify consequential assumptions before relying on them"
+  default_prompt: "Use $doubt-driven-development to check the critical assumptions in this task."

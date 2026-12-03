@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Native CLI fixture with real local package copies; no network or model calls."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -91,6 +92,22 @@ def save():
             settings_path.write_text(json.dumps(settings))
 
 
+def apply_codex_edit(edit):
+    key_path = edit['keyPath']
+    if key_path == 'marketplaces.dotfiles.source':
+        state['marketplaces']['dotfiles'] = edit['value']
+    elif key_path == 'skills.config' and edit.get('mergeStrategy') == 'replace':
+        state['skills_config'] = edit['value']
+    elif key_path == 'hooks.state':
+        state.setdefault('hooks_state', {}).update(edit['value'])
+    else:
+        plugin_id = re.fullmatch(r'plugins\."([^"]+)"\.enabled', key_path).group(1)
+        row = next((p for p in state['plugins'] if p['pluginId'] == plugin_id), None)
+        if row is None:
+            row = state.setdefault('config_only_plugins', {}).setdefault(plugin_id, {})
+        row['enabled'] = edit['value']
+
+
 def mutation():
     with (home / 'plugin-calls').open('a') as stream:
         stream.write(agent + ' ' + ' '.join(args) + '\n')
@@ -104,13 +121,27 @@ if args == ['seed']:
     for plugin in catalog['plugins']:
         package = packages.package_path(catalog, plugin)
         package.mkdir(parents=True)
-        # Upstream also ships the skills the catalog omits; packaging removes them.
+        # Upstream also ships skills the catalog omits or strips with mcp_only.
         for skill in plugin['skills'] + plugin.get('omit_skills', []):
             path = package / 'skills' / skill / 'SKILL.md'
             path.parent.mkdir(parents=True)
             path.write_text('---\nname: ' + skill + '\ndescription: Fixture\n---\n')
+        if plugin.get('mcp_only'):
+            (package / 'skills/template-skill').mkdir(parents=True)
+            (package / 'skills/template-skill/SKILL.md').write_text('template')
+            (package / 'commands').mkdir(parents=True)
+            (package / 'commands/demo.md').write_text('demo')
         if plugin.get('mcp'):
-            (package / '.mcp.json').write_text('{"mcpServers":{"fixture":{"command":"node"}}}')
+            if plugin.get('strip_mcp_headers'):
+                (package / '.mcp.json').write_text(json.dumps({
+                    plugin['id'].split('@')[0]: {
+                        'type': 'http',
+                        'url': 'https://example.invalid/mcp',
+                        'headers': {'Authorization': 'Bearer ${TOKEN}'},
+                    }
+                }))
+            else:
+                (package / '.mcp.json').write_text('{"mcpServers":{"fixture":{"command":"node"}}}')
     packages.finish_release(catalog, release)
     for skill in (ROOT / 'agents/skills').iterdir():
         if (skill / 'SKILL.md').is_file():
@@ -201,29 +232,51 @@ elif args[:2] in (['plugin', 'uninstall'], ['plugin', 'remove']):
     save()
 elif agent == 'codex' and args == ['app-server', '--stdio']:
     for line in sys.stdin:
+        if not line.strip():
+            continue
         request = json.loads(line)
-        if request['method'] == 'initialize':
+        method = request.get('method')
+        if method == 'initialized':
+            continue
+        elif method == 'initialize':
             output({'id': request['id'], 'result': {}})
-        elif request['method'] == 'config/read':
+        elif method == 'config/read':
             entries = {name: {'source_type': 'local', 'source': path} for name, path in state['marketplaces'].items()}
             # Like the real app-server, report an unset skills table as null.
             config = {'marketplaces': entries, 'plugins': codex_plugin_config(),
                       'skills': {'config': state['skills_config']} if state.get('skills_config') else None}
             output({'id': request['id'], 'result': {'config': config}})
-        elif request['method'] == 'config/value/write':
+        elif method == 'config/value/write':
             mutation()
-            if request['params']['keyPath'] == 'marketplaces.dotfiles.source':
-                state['marketplaces']['dotfiles'] = request['params']['value']
-            elif request['params']['keyPath'] == 'skills.config' and request['params']['mergeStrategy'] == 'replace':
-                state['skills_config'] = request['params']['value']
-            else:
-                plugin_id = re.fullmatch(r'plugins\."([^"]+)"\.enabled', request['params']['keyPath']).group(1)
-                row = next((p for p in state['plugins'] if p['pluginId'] == plugin_id), None)
-                if row is None:
-                    row = state.setdefault('config_only_plugins', {}).setdefault(plugin_id, {})
-                row['enabled'] = request['params']['value']
+            apply_codex_edit(request['params'])
             save()
             print(json.dumps({'method': 'config/changed', 'params': {}}) + '\n' + json.dumps({'id': request['id'], 'result': {}}), flush=True)
+        elif method == 'config/batchWrite':
+            mutation()
+            for edit in request['params'].get('edits', []):
+                apply_codex_edit(edit)
+            save()
+            print(json.dumps({'method': 'config/changed', 'params': {}}) + '\n' + json.dumps({'id': request['id'], 'result': {}}), flush=True)
+        elif method == 'hooks/list':
+            hooks_file = codex_home / 'hooks.json'
+            rows = []
+            if hooks_file.is_file():
+                hooks_data = json.loads(hooks_file.read_text()).get('hooks', {})
+                trusted = state.get('hooks_state', {})
+                for event, groups in hooks_data.items():
+                    for idx, group in enumerate(groups):
+                        for hidx, handler in enumerate(group.get('hooks', [])):
+                            key = f'{event}:{idx}:{hidx}'
+                            current_hash = hashlib.sha256(json.dumps(handler, sort_keys=True).encode()).hexdigest()[:16]
+                            status = 'trusted' if trusted.get(key, {}).get('trusted_hash') == current_hash else 'untrusted'
+                            rows.append({
+                                'key': key,
+                                'command': handler.get('command', ''),
+                                'sourcePath': str(hooks_file),
+                                'currentHash': current_hash,
+                                'trustStatus': status,
+                            })
+            output({'id': request['id'], 'result': {'data': [{'hooks': rows}]}})
         else:
             sys.exit(93)
 else:

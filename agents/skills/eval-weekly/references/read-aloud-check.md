@@ -9,7 +9,7 @@ Every worker in this skill is an Orca worker started through the `orchestration`
 1. Load the guide once with `orca skills get orchestration`, as that skill says.
 2. Fill in the brief below and save it to a scratch file.
 3. Run the delegation gate as `AGENTS.md` requires. The reader edits nothing and writes only its own findings file, so say that in `--context`.
-4. Start one worker from a different harness than the writer, so the last reader is not the model that wrote the text: `--agent codex` when Claude Code wrote the entry, `--agent claude` when Codex did. Leave model and effort to the harness default:
+4. Start one worker from a different harness than the writer, so the last reader is not the model that wrote the text: `--agent codex` when Claude Code or agy wrote the entry, `--agent claude` when Codex did. Leave model and effort to the harness default:
 
 ```bash
 orca orchestration worker-start --spec-file <brief file> --task-title "Read-aloud check" --worktree current --agent codex

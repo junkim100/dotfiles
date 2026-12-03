@@ -1,0 +1,4 @@
+interface:
+  display_name: "Slack PR Review"
+  short_description: "Monitor Slack PR review requests, orchestrate reviews, and track follow-ups"
+  default_prompt: "Use $slack-pr-review to run one idempotent review loop tick."

@@ -1,6 +1,6 @@
 ---
 name: notion-writing
-description: Write to Notion so that formatting actually renders, edits land in the right place, and nothing shows up as plain text. Use before any Notion write, whenever the user asks to write, put, add, update, fix, or format something in Notion, and whenever another skill or task ends with a Notion edit, even if this skill is not named. Covers new pages, content edits, tables, cell and text colors, toggles, and mentions. Not needed when only reading or searching Notion.
+description: Write to Notion using Notion-flavored Markdown so formatting renders cleanly and edits land in the right place. Use before any Notion write, page creation, or edit (including when another skill ends with a Notion edit). Not needed when only reading or searching Notion.
 ---
 
 # Notion Writing
@@ -54,4 +54,8 @@ Never write a `<link-preview>` or a new synced block. Only preserve the ones alr
 
 ## Tool names
 
-The Notion tools have different names by harness. In Claude Code they are `notion-fetch`, `notion-update-page`, `notion-search`, and `notion-get-self`. In Codex they run through `tools.` as `mcp__codex_apps__notion_fetch`, `mcp__codex_apps__notion_notion_update_page`, `mcp__codex_apps__notion_search`, and `mcp__codex_apps__notion_notion_get_self`. The syntax and behavior are the same.
+The Notion tools have different names by harness, while their syntax and behavior are the same:
+
+- **Claude Code**: `notion-fetch`, `notion-update-page`, `notion-search`, `notion-query-data-sources`, and `notion-get-self` (or `mcp__plugin_notion_notion__*` when using the `notion@dotfiles` plugin).
+- **Codex**: `mcp__codex_apps__notion_fetch`, `mcp__codex_apps__notion_notion_update_page`, `mcp__codex_apps__notion_search`, `mcp__codex_apps__notion_notion_query_data_sources`, and `mcp__codex_apps__notion_notion_get_self` (or the `notion@dotfiles` MCP server's `notion-*` tools).
+- **agy**: call `call_mcp_tool` on server `notion_notion` (installed from `notion@dotfiles`) with tool names `notion-fetch`, `notion-update-page`, `notion-search`, `notion-query-data-sources`, and `notion-get-self`.

@@ -3,7 +3,6 @@
   "permissions": {
     "defaultMode": "auto"
   },
-  "model": "opus",
   "skillOverrides": {
     "anthropic-skills:paper-study-notes": "off",
     "anthropic-skills:conference-paper-review": "off",
@@ -37,31 +36,24 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "bash $HOME/.claude/statusline-command.sh"
+    "command": "bash \"$HOME/.claude/statusline-command.sh\""
   },
   "enabledPlugins": {
     "context7@claude-plugins-official": false,
     "playwright@claude-plugins-official": false,
     "slack@claude-plugins-official": false,
     "frontend-design@claude-plugins-official": false,
+    "github@claude-plugins-official": false,
+    "notion@claude-plugins-official": false,
     "frontend-design@dotfiles": true,
     "context7@dotfiles": true,
     "playwright@dotfiles": true,
-    "slack@dotfiles": true
+    "slack@dotfiles": true,
+    "github@dotfiles": true,
+    "notion@dotfiles": true
   },
   "feedbackDrafts": "off",
   "syntaxHighlightingDisabled": false,
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "xhigh"
-    },
-    "claude-sonnet-5-5": {
-      "effortLevel": "xhigh"
-    },
-    "claude-fable-5-2": {
-      "effortLevel": "xhigh"
-    }
-  },
   "pluginConfigs": {
     "cc-plugin-agents-md@builtin": {
       "options": {

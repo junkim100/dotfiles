@@ -1,0 +1,4 @@
+interface:
+  display_name: "Conference Paper Review"
+  short_description: "Peer review an academic paper and complete the target venue's review form"
+  default_prompt: "Use $conference-paper-review to review this paper for the requested conference venue."

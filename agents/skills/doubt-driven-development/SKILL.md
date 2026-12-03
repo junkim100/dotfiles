@@ -1,6 +1,6 @@
 ---
 name: doubt-driven-development
-description: Check consequential assumptions during planning, implementation, debugging, and review. Use when an unverified assumption could invalidate results, cause data loss, waste an expensive run, or require substantial rework. Keep checks scoped to the current task.
+description: Check consequential assumptions during planning, implementation, debugging, and review when an unverified assumption could invalidate results, lose data, waste an expensive run, or require substantial rework. Skip for mechanical edits and straightforward changes.
 ---
 
 # Doubt-Driven Development

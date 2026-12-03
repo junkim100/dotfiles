@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Quiz"
+  short_description: "Test understanding of code, diffs, or PRs with adaptive questions"
+  default_prompt: "Use $quiz to test my understanding of these changes."

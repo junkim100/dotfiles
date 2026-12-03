@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test Audit"
+  short_description: "Apply lightweight test-quality checks when writing or reviewing tests"
+  default_prompt: "Use $test-audit to check the quality of these tests."

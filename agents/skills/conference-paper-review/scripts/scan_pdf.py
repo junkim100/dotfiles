@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scan_pdf.py - integrity pre-scan for NeurIPS-style paper review.
+scan_pdf.py: integrity pre-scan for conference paper reviews.
 
 Detects text engineered to manipulate an AI reviewer: instructions hidden from
 human readers (white-on-white, microscopic fonts) and/or reviewer-directed

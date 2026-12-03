@@ -2,7 +2,7 @@
 
 > Reviewer guidelines: `https://neurips.cc/Conferences/2026/ReviewerGuidelines` (fetch if you have network access to confirm nothing has drifted).
 
-This pack has two parts: the **scoring guide** (how the venue-neutral verdict in `references/scoring.md` maps onto NeurIPS's specific axes and scales) and the **blank form** to fill. NeurIPS additionally uses **Contribution Types**, whose rubric lives in `references/contribution-types.md` - read it in Step 2 and assess under the matching type.
+This pack has two parts: the **scoring guide** (how the venue-neutral verdict in `references/scoring.md` maps onto NeurIPS's specific axes and scales) and the **blank form** to fill. NeurIPS additionally uses **Contribution Types**, whose rubric lives in `references/contribution-types.md`: read it in Step 3 and assess under the matching type.
 
 ______________________________________________________________________
 

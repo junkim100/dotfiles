@@ -1,29 +1,33 @@
 #!/usr/bin/env python3
-"""Verify agy hook registration and runtime contracts for jev-observe and eval-wiki-hook."""
+"""Verify agy/Codex hook registration, jev-delegation logging, jev-observe, eval-wiki-hook, and statusline."""
 
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+JEV_DELEGATION = ROOT / "agents/jev-delegation/jev-delegation"
 JEV_OBSERVE = ROOT / "agents/jev-delegation/jev-observe"
 EVAL_WIKI_HOOK = ROOT / "agents/eval-wiki-hook"
 REGISTER_AGY_HOOKS = ROOT / "agents/agy/register-hooks.py"
+REGISTER_CODEX_HOOKS = ROOT / "agents/codex/register-hooks.py"
+STATUSLINE = ROOT / "agents/claude-code/statusline-command.sh"
 
 
-class AgyHooks(unittest.TestCase):
+class AgentHooksAndScripts(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name)
-        base_env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")}
+        base_env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "TYPESAFE_API_KEY")}
         self.env = dict(base_env, HOME=str(self.home), GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1")
 
-    def test_register_hooks_merges_idempotently_and_preserves_other_hooks(self):
+    def test_register_agy_hooks_merges_idempotently_and_preserves_other_hooks(self):
         hooks_path = self.home / ".gemini/config/hooks.json"
         hooks_path.parent.mkdir(parents=True)
         hooks_path.write_text(json.dumps({"custom": {"Stop": [{"command": "true"}]}}))
@@ -39,8 +43,51 @@ class AgyHooks(unittest.TestCase):
                                 env=self.env, capture_output=True, text=True, check=True)
         self.assertIn("[SKIP]", second.stdout)
 
-    def test_jev_observe_emits_allow_for_agy_and_records_payload_cwd(self):
-        # Fast path (non-dispatch command): must still emit {"decision":"allow"} and log nothing.
+    def test_register_codex_hooks_merges_updates_and_trusts_both_hooks(self):
+        codex_home = self.home / ".codex"
+        codex_home.mkdir()
+        # Pre-seed an older jev-observe entry (missing timeout) and a custom hook.
+        (codex_home / "hooks.json").write_text(json.dumps({
+            "hooks": {
+                "PreToolUse": [
+                    {"matcher": "*", "hooks": [{"type": "command", "command": "custom-hook"}]},
+                    {"matcher": "Bash", "hooks": [{"type": "command", "command": '"$HOME/.local/bin/jev-observe" --agent codex'}]},
+                ]
+            }
+        }))
+        fake_bin = self.home / "bin"
+        fake_bin.mkdir()
+        (fake_bin / "codex").symlink_to(ROOT / "scripts/tests/plugin-cli.py")
+        env = dict(self.env, PATH=str(fake_bin) + os.pathsep + self.env["PATH"])
+        first = subprocess.run([sys.executable, str(REGISTER_CODEX_HOOKS), str(codex_home)],
+                               env=env, capture_output=True, text=True, check=True)
+        self.assertIn("[OK] registered Codex hooks", first.stdout)
+        self.assertIn("[OK] trusted 3 Codex hook(s)", first.stdout)
+        data = json.loads((codex_home / "hooks.json").read_text())["hooks"]
+        self.assertEqual(data["PreToolUse"][0]["hooks"][0]["command"], "custom-hook")
+        self.assertEqual(data["PreToolUse"][1]["hooks"][0]["timeout"], 5)
+        self.assertIn("eval-wiki-hook", json.dumps(data["SessionStart"]))
+        self.assertIn("eval-wiki-hook", json.dumps(data["UserPromptSubmit"]))
+        second = subprocess.run([sys.executable, str(REGISTER_CODEX_HOOKS), str(codex_home)],
+                                env=env, capture_output=True, text=True, check=True)
+        self.assertIn("[SKIP]", second.stdout)
+        self.assertIn("already trusted", second.stdout)
+
+    def test_jev_delegation_records_unavailable_decision_directly(self):
+        result = subprocess.run(
+            [sys.executable, str(JEV_DELEGATION),
+             "--parent-task", "p", "--proposed-task", "c", "--reason", "r", "--context", "ctx"],
+            env=self.env, capture_output=True, text=True, check=True,
+        )
+        verdict = json.loads(result.stdout)
+        self.assertEqual(verdict["decision"], "UNAVAILABLE")
+        log_path = self.home / ".local/share/jev-delegation/decisions.jsonl"
+        lines = [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["decision"], "UNAVAILABLE")
+        self.assertIn("timestamp", lines[0])
+
+    def test_jev_observe_emits_allow_escapes_cwd_and_recognizes_unavailable(self):
         fast = subprocess.run(
             ["bash", str(JEV_OBSERVE), "--agent", "agy"],
             input=json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "ls -la"}}, "cwd": "/tmp/ws"}),
@@ -50,16 +97,16 @@ class AgyHooks(unittest.TestCase):
         log_path = self.home / ".local/share/jev-delegation/dispatches.jsonl"
         self.assertFalse(log_path.exists())
 
-        # Slow path (dispatch command): emits {"decision":"allow"} and records agent, task, decision, and payload cwd.
         decisions = self.home / ".local/share/jev-delegation/decisions.jsonl"
         decisions.parent.mkdir(parents=True, exist_ok=True)
-        decisions.write_text('{"decision":"DELEGATE"}\n')
+        decisions.write_text('{"decision": "UNAVAILABLE", "reason": "no_api_key"}\n')
+        weird_cwd = '/tmp/ws "quoted" \\path'
         payload = {
             "toolCall": {
                 "name": "run_command",
-                "args": {"CommandLine": "orca orchestration worker-start --task task_abcdef12"},
+                "args": {"CommandLine": 'orca orchestration worker-start --task task_abcdef12 --note "cwd":"/fake"'},
             },
-            "cwd": "/tmp/target-workspace",
+            "cwd": weird_cwd,
         }
         slow = subprocess.run(
             ["bash", str(JEV_OBSERVE), "--agent", "agy"],
@@ -71,19 +118,17 @@ class AgyHooks(unittest.TestCase):
         entry = json.loads(log_path.read_text().strip())
         self.assertEqual(entry["a"], "agy")
         self.assertEqual(entry["task"], "task_abcdef12")
-        self.assertEqual(entry["last"], "DELEGATE")
-        self.assertEqual(entry["cwd"], "/tmp/target-workspace")
+        self.assertEqual(entry["last"], "UNAVAILABLE")
+        self.assertEqual(entry["cwd"], weird_cwd)
 
-    def test_eval_wiki_hook_agy_session_start_outside_and_inside_wbl_eval(self):
-        # Outside any wbl-eval repo: returns empty JSON object.
+    def test_eval_wiki_hook_handles_agy_and_ignores_failing_loader(self):
         outside = subprocess.run(
-            ["bash", str(EVAL_WIKI_HOOK), "agy-session-start"],
+            [sys.executable, str(EVAL_WIKI_HOOK), "agy-session-start"],
             input=json.dumps({"cwd": str(self.home)}),
             env=self.env, capture_output=True, text=True, check=True,
         )
         self.assertEqual(json.loads(outside.stdout), {})
 
-        # Inside <git-root>/eval/wbl-eval with executable loader: wraps additionalContext as injectSteps.
         repo = self.home / "monorepo"
         wbl = repo / "eval/wbl-eval"
         loader = wbl / ".claude/hooks/load-eval-wiki.sh"
@@ -93,7 +138,7 @@ class AgyHooks(unittest.TestCase):
         loader.chmod(0o755)
 
         inside = subprocess.run(
-            ["bash", str(EVAL_WIKI_HOOK), "agy-session-start"],
+            [sys.executable, str(EVAL_WIKI_HOOK), "agy-session-start"],
             input=json.dumps({"cwd": str(wbl)}),
             cwd=str(self.home),
             env=self.env, capture_output=True, text=True, check=True,
@@ -101,6 +146,40 @@ class AgyHooks(unittest.TestCase):
         output = json.loads(inside.stdout)
         message = output["injectSteps"][0]["systemMessage"]["systemMessage"]
         self.assertEqual(message, "Wiki index from " + os.path.realpath(str(wbl)))
+
+        # A failing loader must not inject error stdout into the agent conversation.
+        loader.write_text('#!/bin/sh\necho "fatal error text"\nexit 1\n')
+        failed = subprocess.run(
+            [sys.executable, str(EVAL_WIKI_HOOK), "agy-session-start"],
+            input=json.dumps({"cwd": str(wbl)}),
+            cwd=str(self.home),
+            env=self.env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(failed.stdout), {})
+
+    def test_statusline_handles_missing_and_present_tokens_without_double_separator(self):
+        if not shutil.which("jq"):
+            self.skipTest("jq not installed")
+        no_usage = subprocess.run(
+            ["bash", str(STATUSLINE)],
+            input=json.dumps({"workspace": {"current_dir": str(self.home)}, "context_window": {"current_usage": None, "context_window_size": None}, "model": {"display_name": "Opus"}}),
+            env=self.env, capture_output=True, text=True, check=True,
+        )
+        self.assertNotIn("|  |", no_usage.stdout)
+        self.assertIn("Opus", no_usage.stdout)
+        with_usage = subprocess.run(
+            ["bash", str(STATUSLINE)],
+            input=json.dumps({
+                "workspace": {"current_dir": str(self.home)},
+                "context_window": {
+                    "current_usage": {"input_tokens": 12000, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 5000},
+                    "context_window_size": 200000,
+                },
+                "model": {"display_name": "Opus"},
+            }),
+            env=self.env, capture_output=True, text=True, check=True,
+        )
+        self.assertIn("20k/200k", with_usage.stdout)
 
 
 if __name__ == "__main__":

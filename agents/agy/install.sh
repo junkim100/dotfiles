@@ -99,18 +99,19 @@ else
 fi
 
 step "Shared skills"
+shopt -s nullglob
 for skill in "$DOTFILES_DIR"/agents/skills/*/; do
   link_file "${skill%/}" "$AGY_SKILLS/$(basename "$skill")"
 done
+shopt -u nullglob
 
 step "Hooks"
+link_file "$DOTFILES_DIR/agents/jev-delegation/jev-observe" "$HOME/.local/bin/jev-observe"
 link_file "$DOTFILES_DIR/agents/eval-wiki-hook" "$HOME/.local/bin/eval-wiki-hook"
 if $DRY_RUN; then
   info "Would register jev-observe and eval-wiki hooks in $AGY_HOOKS."
-elif command -v python3 >/dev/null 2>&1; then
-  python3 "$SCRIPT_DIR/register-hooks.py" "$AGY_HOOKS"
 else
-  warn "python3 not found; agy hooks were not registered in $AGY_HOOKS."
+  python3 "$SCRIPT_DIR/register-hooks.py" "$AGY_HOOKS"
 fi
 
 info "Run agy once and sign in with Google. Run agents/install.sh for the shared plugin catalog, or agents/plugins/install.sh when all CLIs are installed."

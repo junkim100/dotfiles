@@ -2,7 +2,7 @@
 
 Read this before Phase 7.4. The goal is a body the user can post unchanged. In the study behind this skill, only about a third of drafts were already in their final wording, and most edits were the same few corrections: softer endings, rule labels removed from findings the rule did not actually cover, shorter removal requests, plainer words, and claims narrowed to what was shown. The house rules (G2 to G7) are binding; this file shows how to apply them.
 
-If `~/.local/state/pr-review/examples.md` exists, read it too. It holds real comments the user posted unchanged and comments by a reviewer whose style the user wants to match. It is private: never copy its content into this skill, a commit, or any public file.
+If `~/.local/state/pr-review/examples.md` exists, read it too. It holds real comments the user posted unchanged and comments by a reviewer whose style the user wants to match. It is private: never copy its content into this skill, a commit, or any shared file.
 
 ## Shape
 

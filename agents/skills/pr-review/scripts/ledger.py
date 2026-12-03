@@ -21,7 +21,7 @@ review.json (input to `save`, JSON on stdin or already in <dir>/review.json):
     ],
     "report_only": [{"mechanism": "kebab-slug", "items": ["10b"]}] (verified findings with no draft; optional),
     "base": "main", "target_sha": "<sha>", "followup": false,
-    "agent": "claude-code" | "codex", "model": "...", "started_at": "<ISO 8601 UTC>",
+    "agent": "claude-code" | "codex" | "agy", "model": "...", "started_at": "<ISO 8601 UTC>",
     "gaps": ["..."], "checklist": [{"item": "item 7", "result": "violation", "evidence": "path:line"}]
   }
 `save` rejects a post draft with more than one ask, without a change, or whose body cites the guideline (house rule G2), and a checklist row whose result is pass when a draft or report-only finding lists that item; it adds saved_at and skill_version, keeps earlier feedback, and keeps each draft's first wording as first_body when a later save changes it.

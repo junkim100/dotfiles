@@ -23,6 +23,9 @@ OPENAI_FIELDS = {
     "dependencies": {"tools": None},
 }
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+PRELOAD_BODY_LIMIT_BYTES = 24000
+# slack-pr-review is pending progressive-disclosure splitting after local uncommitted edits are reconciled.
+SIZE_EXEMPT = {"slack-pr-review"}
 
 
 def front_matter(text):
@@ -80,7 +83,8 @@ def openai_problems(path):
 def skill_problems(directory):
     found = []
     try:
-        fields = front_matter((directory / "SKILL.md").read_text(encoding="utf-8"))
+        text = (directory / "SKILL.md").read_text(encoding="utf-8")
+        fields = front_matter(text)
     except (OSError, ValueError) as error:
         return [str(error)]
     name = scalar(fields.get("name", [""]))
@@ -93,8 +97,15 @@ def skill_problems(directory):
         found.append("description has " + str(len(description)) + " characters; the limit is 1,024")
     for field in sorted(set(fields) - SPEC_FIELDS - CLAUDE_FIELDS):
         found.append("unknown front matter field " + field)
-    if (directory / "agents/openai.yaml").is_file():
-        found += ["agents/openai.yaml: " + problem for problem in openai_problems(directory / "agents/openai.yaml")]
+    body = text[text.find("\n---\n", 3) + 5:]
+    body_bytes = len(body.encode("utf-8"))
+    if directory.name not in SIZE_EXEMPT and body_bytes > PRELOAD_BODY_LIMIT_BYTES:
+        found.append("SKILL.md body is " + str(body_bytes) + " bytes; keep it at or below " + str(PRELOAD_BODY_LIMIT_BYTES) + " bytes by moving detail into references/")
+    openai_yaml = directory / "agents/openai.yaml"
+    if not openai_yaml.is_file():
+        found.append("missing agents/openai.yaml")
+    else:
+        found += ["agents/openai.yaml: " + problem for problem in openai_problems(openai_yaml)]
     return found
 
 

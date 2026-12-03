@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Idempotently register dotfiles hooks in agy's global ~/.gemini/config/hooks.json.
 
-Users and other tools may keep additional named hooks in hooks.json, so merge only our named entries (jev-observe and eval-wiki) and preserve every other entry.
+Users and other tools may keep additional named hooks in hooks.json, so merge only our named entries (jev-observe and eval-wiki) atomically and preserve every other entry.
 """
 
 import json
-import sys
+import os
 from pathlib import Path
+import sys
+import tempfile
 
 WANT = {
     "jev-observe": {
@@ -33,6 +35,20 @@ WANT = {
         ]
     },
 }
+
+
+def write_json_atomic(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
+    descriptor, temporary = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            stream.write(json.dumps(data, indent=2) + "\n")
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def main() -> int:
@@ -63,8 +79,7 @@ def main() -> int:
         print(f"  [SKIP] {path} already registers agy hooks")
         return 0
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    write_json_atomic(path, data)
     print(f"  [OK] registered agy hooks in {path}")
     return 0
 

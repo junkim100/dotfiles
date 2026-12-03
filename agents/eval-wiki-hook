@@ -1,101 +1,127 @@
-#!/usr/bin/env bash
-#
-# Shared hook: give Codex and agy sessions in wbl-eval the eval wiki context that Claude Code gets from the repository's own SessionStart hook.
-#
-#   eval-wiki-hook session-start      Codex SessionStart: run the repository's loader, which refreshes the wiki clone and prints its index, or a NOT CLONED notice, as hook JSON
-#   eval-wiki-hook prompt             Codex UserPromptSubmit: when the clone is missing, repeat the notice on every prompt, so the agent keeps saying there is no wiki instead of forgetting it after one answer
-#   eval-wiki-hook agy-session-start  agy SessionStart: read cwd from stdin JSON, run the same loader there, and wrap its context as an agy injectSteps payload
-#
-# Acts only when the session's directory is inside <repo>/eval/wbl-eval and that checkout carries the loader; everywhere else it prints nothing (or {} for agy). Fails soft: a hook must never block a session from starting or a prompt from going through.
-set -uo pipefail
+#!/usr/bin/env python3
+"""Shared hook: give Codex and agy sessions in wbl-eval the eval wiki context that Claude Code gets from the repository's own SessionStart hook.
 
-mode="${1:-}"
+Modes:
+  eval-wiki-hook session-start      Codex SessionStart: run the repository loader and forward its hook JSON.
+  eval-wiki-hook prompt             Codex UserPromptSubmit: when the wiki clone is missing, repeat the NOT CLONED notice.
+  eval-wiki-hook agy-session-start  agy SessionStart: read cwd from stdin JSON, run the loader, and wrap its context as agy injectSteps JSON.
 
-if [ "$mode" = "agy-session-start" ]; then
-  if ! command -v python3 >/dev/null 2>&1; then
-    printf '{}\n'
-    exit 0
-  fi
-  python3 -c '
+Acts only when the session directory sits inside <repo>/eval/wbl-eval and carries the executable loader. Fails soft on every error so a hook never blocks a session or prompt.
+"""
+
 import json
 import os
+import select
 import subprocess
 import sys
 
-def emit(text=""):
+NOT_CLONED_NOTICE = (
+    "Eval wiki: NOT CLONED on this machine (expected at eval/wbl-eval/eval-wiki). "
+    "The mandatory wiki lookup cannot be performed. In this answer, say plainly that "
+    "the eval wiki is not available here whenever the question would have been answered "
+    "from it, and label what you answer from code or general reasoning instead."
+)
+
+GIT_ENV_STRIP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
+
+
+def read_stdin_bounded(timeout=2.0):
+    try:
+        fd = sys.stdin.fileno()
+        chunks = []
+        while True:
+            ready, _, _ = select.select([fd], [], [], timeout)
+            if not ready:
+                break
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks).decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+
+
+def emit_agy(text=""):
     if text:
         print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": text}}]}))
     else:
         print("{}")
 
-try:
-    raw = sys.stdin.read()
-    payload = json.loads(raw) if raw.strip() else {}
-except Exception:
-    payload = {}
 
-here = payload.get("cwd") or ""
-if not here:
-    workspaces = payload.get("workspacePaths") or []
-    if isinstance(workspaces, list) and workspaces:
-        here = workspaces[0] or ""
-if not here:
-    here = os.getcwd()
-
-try:
+def resolve_wbl_eval(here):
     here = os.path.realpath(here)
-    git_env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")}
-    top = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel"],
-                         env=git_env, capture_output=True, text=True, timeout=5)
-    if top.returncode != 0:
-        emit()
-        sys.exit(0)
+    git_env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_STRIP}
+    top = subprocess.run(
+        ["git", "-C", here, "rev-parse", "--show-toplevel"],
+        env=git_env,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if top.returncode != 0 or not top.stdout.strip():
+        return None, None, None
     root = os.path.realpath(top.stdout.strip())
     target = os.path.join(root, "eval", "wbl-eval")
     if here != target and not here.startswith(target + os.sep):
-        emit()
-        sys.exit(0)
+        return None, None, None
     loader = os.path.join(target, ".claude", "hooks", "load-eval-wiki.sh")
     if not (os.path.isfile(loader) and os.access(loader, os.X_OK)):
-        emit()
-        sys.exit(0)
-    result = subprocess.run([loader], cwd=here, capture_output=True, text=True, timeout=25)
-    out = result.stdout.strip()
-    if not out:
-        emit()
-        sys.exit(0)
+        return None, None, None
+    return here, loader, os.path.join(target, "eval-wiki", "wiki", "index.md")
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    raw = read_stdin_bounded()
+
+    if mode == "agy-session-start":
+        try:
+            payload = json.loads(raw) if raw.strip() else {}
+            if not isinstance(payload, dict):
+                payload = {}
+            here = payload.get("cwd") or ""
+            if not here:
+                workspaces = payload.get("workspacePaths") or []
+                if isinstance(workspaces, list) and workspaces:
+                    here = workspaces[0] or ""
+            if not here:
+                here = os.getcwd()
+            here, loader, _ = resolve_wbl_eval(here)
+            if not loader:
+                emit_agy()
+                return 0
+            result = subprocess.run([loader], cwd=here, capture_output=True, text=True, timeout=25)
+            out = result.stdout.strip()
+            if result.returncode != 0 or not out:
+                emit_agy()
+                return 0
+            try:
+                parsed = json.loads(out)
+                context = (parsed.get("hookSpecificOutput") or {}).get("additionalContext") or ""
+            except Exception:
+                context = out
+            emit_agy(context)
+        except Exception:
+            emit_agy()
+        return 0
+
     try:
-        parsed = json.loads(out)
-        context = (parsed.get("hookSpecificOutput") or {}).get("additionalContext") or ""
+        here, loader, index = resolve_wbl_eval(os.getcwd())
+        if not loader:
+            return 0
+        if mode == "session-start":
+            result = subprocess.run([loader], cwd=here, capture_output=True, text=True, timeout=25)
+            if result.returncode == 0 and result.stdout:
+                sys.stdout.write(result.stdout)
+        elif mode == "prompt":
+            if os.path.isfile(index) and os.access(index, os.R_OK):
+                return 0
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": NOT_CLONED_NOTICE}}))
     except Exception:
-        context = out
-    emit(context)
-except Exception:
-    emit()
-' || printf '{}\n'
-  exit 0
-fi
+        return 0
+    return 0
 
-cat >/dev/null 2>&1 || true  # Codex sends the event as JSON on stdin; the working directory is the session's
 
-here="$(pwd -P)"
-root="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE git -C "$here" rev-parse --show-toplevel 2>/dev/null)" || exit 0
-case "$here/" in
-  "$root/eval/wbl-eval/"*) ;;
-  *) exit 0 ;;
-esac
-
-loader="$root/eval/wbl-eval/.claude/hooks/load-eval-wiki.sh"
-index="$root/eval/wbl-eval/eval-wiki/wiki/index.md"
-[ -x "$loader" ] || exit 0
-
-case "$mode" in
-  session-start)
-    exec "$loader"
-    ;;
-  prompt)
-    [ -r "$index" ] && exit 0
-    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"Eval wiki: NOT CLONED on this machine (expected at eval/wbl-eval/eval-wiki). The mandatory wiki lookup cannot be performed. In this answer, say plainly that the eval wiki is not available here whenever the question would have been answered from it, and label what you answer from code or general reasoning instead."}}'
-    ;;
-esac
-exit 0
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,9 +1,7 @@
 ---
 name: quiz
 description: >
-  Use when the user types /quiz, asks to be quizzed or tested, or wants to check their understanding of code: something Claude just implemented, a merged or open PR, a PR branch, a file or directory, or a whole repository.
-  Studies the scope, builds a hidden answer key of the concepts needed to extend or debug the code, asks adaptive multiple-choice and short-answer questions via AskUserQuestion, grades each round with file:line evidence, retests misses from a new angle, then reports the score, the gaps, and what to read.
-  Understanding is the bottleneck; the quiz is the speed regulator. Read-only.
+  Quiz the user on their understanding of code (recent session changes, a PR, a branch, a file/directory, or a repository) with adaptive multiple-choice and short-answer questions graded against file:line evidence. Read-only. Use when the user runs /quiz (or $quiz) or asks to be quizzed or tested on code. Not for requirements gathering (use interview) or PR code reviews (use pr-review).
 ---
 
 # /quiz: test the user's understanding of code
@@ -18,8 +16,8 @@ The point is the one Geoffrey Litt makes in "Understanding is the new bottleneck
 
 | form | scope |
 |---|---|
-| `/quiz` | if this session changed files: those changes and the decisions behind them; else if the current branch differs from the default branch: the branch diff; else the repository |
-| `/quiz this` or `/quiz impl` | what Claude implemented in this session |
+| `/quiz` (or `$quiz`) | if this session changed files: those changes and the decisions behind them; else if the current branch differs from the default branch: the branch diff; else the repository |
+| `/quiz this` or `/quiz impl` | what the agent implemented in this session |
 | `/quiz pr <N>` or `/quiz #N` | pull request N, merged or open, plus the code it touches |
 | `/quiz branch [name]` | the named branch (default: current) against its merge-base with the default branch |
 | `/quiz repo` | the whole repository, at the architecture level |
@@ -82,10 +80,10 @@ Write `n` primary entries plus about 30 percent spare entries for retests (R7). 
 
 ## Phase 2: Ask in rounds
 
-- Round size: 2 questions, or 3 when `n` is 10 or more. One AskUserQuestion call per round.
-- `header`: the category ("Flow", "Decision", "Failure", "Impact").
+- Round size: 2 questions, or 3 when `n` is 10 or more. Use one call to the active client's multiple-choice question tool per round (`AskUserQuestion` in Claude Code, `ask_question` in agy, or `request_user_input` / structured prose in Codex when no widget is available).
+- `header` (where supported): the category ("Flow", "Decision", "Failure", "Impact").
 - `question`: self-contained. Quote the relevant snippet inline (at most 10 lines) when the answer depends on it, because the user may not have the file open. Name the file so they can look.
-- `options`: 2-3 substantive options plus "Not sure". `multiSelect: true` for change-impact questions where several places change. `preview` when options are code shapes, outputs, or orderings.
+- `options`: 2-3 substantive options plus "Not sure". Use multi-select (`multiSelect: true` / `is_multi_select: true`) for change-impact questions where several places change, and `preview` (where supported) when options are code shapes, outputs, or orderings.
 - Formats, rotated so no two consecutive questions share one:
   - Predict: "Given input X, what does this return, or what happens?"
   - Locate: "A user reports Y. Which of these is the cause?"

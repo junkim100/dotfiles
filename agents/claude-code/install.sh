@@ -6,8 +6,7 @@ DOTFILES_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 . "$DOTFILES_DIR/scripts/lib/install.sh"
 install_init "Claude Code" 4 "$@"
 
-# Only retire the link installed by this repository. Preserve independently
-# authored instructions and refuse to silently discard them during migration.
+# Only retire the link installed by this repository; preserve independently authored instructions and refuse to silently discard them during migration.
 legacy_instructions="$HOME/.claude/CLAUDE.md"
 remove_legacy_instructions=false
 if [[ -L $legacy_instructions && $(readlink "$legacy_instructions") == "$DOTFILES_DIR/claude-code/CLAUDE.md" ]]; then
@@ -53,7 +52,6 @@ else
     make_temp_dir
     download https://claude.ai/install.sh "$INSTALL_TEMP_DIR/claude.sh"
     run bash "$INSTALL_TEMP_DIR/claude.sh" latest
-    "$claude_bin" --version
   fi
 fi
 
@@ -75,6 +73,7 @@ fi
 
 step "Configuration"
 link_file "$DOTFILES_DIR/agents/AGENTS.md" "$HOME/.claude/rules/agents.md"
+link_file "$DOTFILES_DIR/agents/jev-delegation/jev-observe" "$HOME/.local/bin/jev-observe"
 # Claude Code, Orca, and the plugin installer write machine-specific entries to the live settings, so merge the tracked ones into a real file instead of linking it.
 if $DRY_RUN; then
   info "Would merge $SCRIPT_DIR/settings.json into $HOME/.claude/settings.json."
@@ -88,14 +87,16 @@ if $remove_legacy_instructions; then
 fi
 
 step "Shared skills"
+shopt -s nullglob
 for skill in "$DOTFILES_DIR"/agents/skills/*/; do
   link_file "${skill%/}" "$HOME/.claude/skills/$(basename "$skill")"
 done
+shopt -u nullglob
 # The old `pr` alias duplicated pr-review; remove it when it still points at the shared skill.
 retired_alias="$HOME/.claude/skills/pr"
 if [[ -L $retired_alias && $(readlink "$retired_alias") == "$DOTFILES_DIR/agents/skills/pr-review" ]]; then
   run rm -- "$retired_alias"
 fi
 
-info "Run agents/install.sh for the shared plugin catalog, or agents/plugins/install.sh when both CLIs are installed."
+info "Run agents/install.sh for the shared plugin catalog, or agents/plugins/install.sh when all CLIs are installed."
 finish

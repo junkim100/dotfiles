@@ -1,8 +1,7 @@
 ---
 name: pr-review-orchestrate
 description: >
-  Run the pr-review skill on one pull request as a supervised multi-worker pipeline: independent reviews by the harnesses and models the user picks (by default Claude Code and Codex), then a merge worker that starts only after every review has finished, then an audit worker that starts only after the merge has finished.
-  Use when the user runs /pr-review-orchestrate, or asks to orchestrate a PR review with several workers or subagents (for example Codex and Claude Code reviewers).
+  Orchestrate the pr-review skill on one GitHub PR across multiple supervised workers (independent reviews, then merge, then audit). Use when the user runs /pr-review-orchestrate (or $pr-review-orchestrate) or asks for a multi-worker or multi-harness PR review. Not for single-session PR reviews (use pr-review) or Slack review loops (use slack-pr-review).
 argument-hint: "<PR number or URL> [reviewers=<harness>[:<model>[:<effort>]],...] [merger=<harness>[:<model>[:<effort>]]] [auditor=<harness>[:<model>[:<effort>]]]"
 ---
 
@@ -24,7 +23,7 @@ With one reviewer there is no merge: review ─▶ audit.
 - `reviewers=`: one entry per independent review, comma separated, each `<harness>[:<model>[:<effort>]]`. Default: `claude,codex`.
 - `merger=`: the worker that merges the reviews. Default: `claude`.
 - `auditor=`: the worker that audits the merged review. Default: `codex`. It must be a fresh worker, never the merger itself; a different harness from the merger is preferred, so the last reader is not the model that wrote the text.
-- `harness` is `claude` (Claude Code) or `codex` (Codex). Model and effort are optional and normally left out: then the worker runs with whatever model and effort its harness is configured to use, so a newer model is picked up without editing this skill. Pass them only when the user names them, and never fill them in from memory.
+- `harness` is an Orca worker harness (`claude` for Claude Code, `codex` for Codex, or `agy` when supported by the Orca version in use). Model and effort are optional and normally left out: then the worker runs with whatever model and effort its harness is configured to use, so a newer model is picked up without editing this skill. Pass them only when the user names them, and never fill them in from memory.
 - The user may say it in words instead ("two Codex reviewers, Claude Code merges"); map that onto these fields and print the result in the plan.
 
 Choosing the number of reviewers: two by default for a large or risky PR, about 20+ changed files or 1000+ changed lines, or any change to a shared harness, provider, runtime, or launcher; one for a small PR. In blind tests on three large PRs, scored by one Claude and one Codex judge, a Claude Code plus Codex reviewer pair ranked first in three of four judgments; the two harnesses find largely different blockers (Claude Code builds and runs the affected environments, Codex checks whether settings reach the request). Among merger and auditor choices for the same pair, a Claude Code merge followed by a Codex audit had the best average rank across both judges. Two Codex reviewers led once and are a reasonable fallback; two Claude Code reviewers were last or near last on every PR.

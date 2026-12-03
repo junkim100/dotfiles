@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Study Notes"
+  short_description: "Turn an academic paper into bulleted reading-group teaching notes"
+  default_prompt: "Use $paper-study-notes to prepare reading-group teaching notes for this paper."

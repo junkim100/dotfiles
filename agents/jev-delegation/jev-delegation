@@ -1,39 +1,31 @@
 #!/usr/bin/env python3
 
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import sys
 from pathlib import Path
 
-VENV = Path.home() / ".local/share/jev-delegation/venv"
+SHARE = Path.home() / ".local/share/jev-delegation"
+VENV = SHARE / "venv"
+DECISIONS_LOG = SHARE / "decisions.jsonl"
 venv_python = VENV / "bin/python"
 
-# Use the interpreter that owns the SDK, regardless of PATH order. Compare
-# prefixes: the venv and base executables can resolve to the same binary.
+# Use the interpreter that owns the SDK, regardless of PATH order. Compare prefixes because the venv and base executables can resolve to the same binary.
 if venv_python.is_file() and Path(sys.prefix).resolve() != VENV.resolve():
     os.execv(str(venv_python), [str(venv_python), __file__, *sys.argv[1:]])
 
 
-# Thresholds tuned 2026-09-20 against 13 real solar-system dispatches
-# (8 that settled cleanly, 5 that needed rework or blocked on root),
-# 3 runs each. Observed run-to-run noise: 0.04 worst, 0.01 median.
+# Thresholds tuned 2026-09-20 against 13 real solar-system dispatches (8 settled cleanly, 5 needed rework or blocked on root), 3 runs each. Observed run-to-run noise: 0.04 worst, 0.01 median.
 #
 # Measured separation between the two classes, per signal:
-#
 #   coupling_risk      gap 0.33   DELEGATE <= 0.32, FLAT >= 0.65   <- strongest
 #   independent        gap 0.12   DELEGATE >= 0.71, FLAT <= 0.59
 #   delegate_prob      gap 0.04   DELEGATE >= 0.91, FLAT <= 0.87
 #   delegation_value   gap 0.02   DELEGATE >= 0.52, FLAT <= 0.50   <- weakest
 #
-# Coupling risk is the primary routing signal, not the topology choice.
-# Every FLAT case in the sample was caught by coupling and by independence;
-# the topology probability missed the hardest one. Leave-one-out refitting
-# showed the coupling and independence thresholds are stable across folds,
-# while the value and topology thresholds swing wildly because their class
-# gap is smaller than the fold-to-fold variation. So those two are held
-# deliberately loose as vetoes against clearly bad delegation rather than
-# fitted to this sample.
+# Coupling risk is the primary routing signal, not topology choice. Leave-one-out refitting showed coupling and independence thresholds are stable across folds while value and topology thresholds vary more than the class gap, so the latter two stay deliberately loose as vetoes against clearly bad delegation.
 MINIMUM_INDEPENDENCE = 0.65
 MINIMUM_DELEGATION_VALUE = 0.35
 MAXIMUM_COUPLING_RISK = 0.50
@@ -43,23 +35,37 @@ MINIMUM_DELEGATE_PROBABILITY = 0.85
 REQUEST_TIMEOUT_SECONDS = 30
 
 
+def record_decision(payload):
+    """Append one compact JSON line with a UTC timestamp for auditing; fail soft so logging never blocks a verdict."""
+    try:
+        DECISIONS_LOG.parent.mkdir(parents=True, exist_ok=True)
+        entry = {"timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **payload}
+        with DECISIONS_LOG.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(entry, separators=(",", ":")) + "\n")
+    except OSError:
+        pass
+
+
+def emit(payload, exit_code=0):
+    record_decision(payload)
+    print(json.dumps(payload, indent=2))
+    if exit_code:
+        sys.exit(exit_code)
+
+
 def unavailable(reason, exc):
     """The gate could not run. Hand the call back to the agent's own judgement.
 
-    Exits 0 on purpose: a non-zero exit is the caller's signal to stay flat, and
-    that signal must stay reserved for genuine faults so it still catches a
-    crash we did not anticipate.
+    Exits 0 on purpose: a non-zero exit is the caller's signal to stay flat, and that signal must stay reserved for genuine faults so it still catches an unanticipated crash.
     """
-    print(
-        json.dumps(
-            {
-                "decision": "UNAVAILABLE",
-                "fallback": "agent_judgement",
-                "reason": reason,
-                "error": f"{type(exc).__name__}: {exc}",
-            },
-            indent=2,
-        )
+    emit(
+        {
+            "decision": "UNAVAILABLE",
+            "fallback": "agent_judgement",
+            "reason": reason,
+            "error": f"{type(exc).__name__}: {exc}",
+        },
+        exit_code=0,
     )
     sys.exit(0)
 
@@ -126,15 +132,7 @@ def main():
 
     args = parser.parse_args()
 
-    # Two different kinds of failure, deliberately kept apart.
-    #
-    # UNAVAILABLE means the gate could not run at all: no SDK, no key, or the
-    # service is unreachable. Forcing FLAT there would silently disable all
-    # delegation during an outage, which is worse than the behaviour Orca had
-    # before this gate existed. Hand the decision back to the agent instead.
-    #
-    # FLAT with failed_closed means something unexpected went wrong in our own
-    # code or in a response we cannot trust. Stay conservative there.
+    # UNAVAILABLE means the gate could not run (no SDK, no key, or unreachable service): hand the decision back to the agent rather than disabling orchestration during an outage. FLAT with failed_closed means an unexpected fault or untrusted response: stay conservative.
     try:
         from typesafe_sdk import (
             Choice,
@@ -234,8 +232,7 @@ def main():
         delegate_probability = topology.probabilities.get("delegate", 0.0)
         flat_probability = topology.probabilities.get("flat", 0.0)
 
-        # Each gate reports independently so the caller can see which one
-        # actually decided the outcome instead of inferring it.
+        # Each gate reports independently so the caller can see which one decided the outcome.
         gates = {
             "independence": independent >= MINIMUM_INDEPENDENCE,
             "delegation_value": value >= MINIMUM_DELEGATION_VALUE,
@@ -254,10 +251,7 @@ def main():
             "delegation_value_probability": value,
             "coupling_risk_probability": coupling,
 
-            # `topology` is the model's raw pick. `decision` is authoritative and
-            # is what callers must branch on. The two disagree exactly on the
-            # borderline cases the gates exist to catch, so `policy_override`
-            # flags that disagreement rather than leaving it to be noticed.
+            # `topology` is the model's raw pick; `decision` is authoritative. `policy_override` flags borderline disagreements caught by the gates.
             "topology": topology.choice,
             "delegate_probability": delegate_probability,
             "flat_probability": flat_probability,
@@ -280,7 +274,7 @@ def main():
             "model": getattr(response, "model", None),
         }
 
-        print(json.dumps(result, indent=2))
+        emit(result)
 
     except (TypeSafeAPIConnectionError, TypeSafeAPITimeoutError) as exc:
         unavailable("service_unreachable", exc)
@@ -289,18 +283,15 @@ def main():
     except (TypeSafeAuthenticationError, TypeSafePermissionDeniedError) as exc:
         unavailable("auth_rejected", exc)
     except Exception as exc:
-        # Unknown failure, or a response we could not trust. Stay closed.
-        print(
-            json.dumps(
-                {
-                    "decision": "FLAT",
-                    "error": f"{type(exc).__name__}: {exc}",
-                    "failed_closed": True,
-                },
-                indent=2,
-            )
+        # Unknown failure or untrusted response: stay closed.
+        emit(
+            {
+                "decision": "FLAT",
+                "error": f"{type(exc).__name__}: {exc}",
+                "failed_closed": True,
+            },
+            exit_code=2,
         )
-        sys.exit(2)
 
 
 if __name__ == "__main__":

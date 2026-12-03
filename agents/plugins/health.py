@@ -1,10 +1,15 @@
 """Read-only checks: no CLI startup, network request, auth lookup, or repair."""
 
 import json
+import os
 from pathlib import Path
 import re
 import shutil
+import sys
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "agents/codex"))
+from homes import codex_homes
 import package_store as packages
 
 
@@ -15,12 +20,11 @@ def codex_enabled_plugins(path):
     try:
         import tomllib
     except ImportError:
-        # Older system Pythons can read the explicit plugin tables written by
-        # Codex. Unrecognized layouts remain unverified rather than guessed.
-        pattern = r"(?m)^\[plugins\.(['\"])([^'\"]+)\1\]\s*\n([^\[]*)"
-        return {match.group(2) for match in re.finditer(pattern, text)
+        # Older system Pythons can read the explicit plugin tables written by Codex; unrecognized layouts remain unverified.
+        pattern = r"(?m)^\[plugins\.(['\"])([^'\"]+)\1\]\s*\n(.*?)(?=^\[|\Z)"
+        return {match.group(2) for match in re.finditer(pattern, text, flags=re.DOTALL)
                 if re.search(r"(?m)^enabled\s*=\s*true\s*(?:#.*)?$", match.group(3))}
-    return {name for name, settings in tomllib.loads(text).get("plugins", {}).items() if settings.get("enabled")}
+    return {name for name, settings in tomllib.loads(text).get("plugins", {}).items() if isinstance(settings, dict) and settings.get("enabled")}
 
 
 def codex_disabled_skill_paths(path):
@@ -31,18 +35,14 @@ def codex_disabled_skill_paths(path):
     if not path.exists():
         return set()
     rules = tomllib.loads(path.read_text()).get("skills", {}).get("config", [])
-    return {rule["path"] for rule in rules if rule.get("path") and not rule.get("enabled", True)}
+    return {rule["path"] for rule in rules if isinstance(rule, dict) and rule.get("path") and not rule.get("enabled", True)}
 
 
-def codex_homes():
-    import os
-    homes = [Path.home() / ".codex"]
-    if os.environ.get("CODEX_HOME"):
-        homes.append(Path(os.environ["CODEX_HOME"]).expanduser())
-    orca = Path.home() / "Library/Application Support/orca/codex-runtime-home/home"
-    if orca.is_dir():
-        homes.append(orca)
-    return list(dict.fromkeys(homes))
+def read_json_object(path, label):
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict):
+        raise ValueError(label + " must be a JSON object")
+    return data
 
 
 def doctor(catalog, root, as_json=False):
@@ -62,34 +62,34 @@ def doctor(catalog, root, as_json=False):
         good = path.is_symlink() and path.exists() and path.resolve() == target.resolve()
         record(label, "ok" if good else "fail", str(path))
 
-    def cache_matches(cache, name):
-        if not cache.is_dir():
-            return False
-        if receipt:
-            prefix = "plugins/" + name + "/"
-            for relative, expected in receipt["files"].items():
-                if relative.startswith(prefix):
-                    path = cache / relative[len(prefix):]
-                    if not path.is_file() or packages.file_hash(path) != expected:
-                        return False
-        return True
-
     link("marketplace", packages.store_root() / "marketplace", packages.release_path(catalog))
     for skill in sorted((root / "agents/skills").iterdir()):
         if (skill / "SKILL.md").is_file():
             for host in (".agents", ".claude", ".gemini/config"):
                 link(host + " " + skill.name, Path.home() / host / "skills" / skill.name, skill)
+
+    exported_set = {(plugin["id"], skill) for plugin, skill in packages.exported_skills(catalog)}
+    releases_root = (packages.store_root() / "releases").resolve()
     for plugin in catalog["plugins"]:
         package = packages.package_path(catalog, plugin)
         for skill in plugin["skills"]:
-            for host in (".agents", ".claude"):
-                link(host + " " + skill, Path.home() / host / "skills" / skill, package / "skills" / skill)
+            if (plugin["id"], skill) in exported_set:
+                for host in (".agents", ".claude"):
+                    link(host + " " + skill, Path.home() / host / "skills" / skill, package / "skills" / skill)
+            else:
+                duplicates = []
+                for host in (".agents", ".claude", ".gemini/config"):
+                    dest = Path.home() / host / "skills" / skill
+                    if dest.is_symlink() and releases_root in dest.resolve().parents:
+                        duplicates.append(str(dest))
+                record("no duplicate export " + skill, "fail" if duplicates else "ok",
+                       "Stale exported skill link duplicates native plugins: " + ", ".join(duplicates) if duplicates else "Loaded from native plugins only")
         if plugin.get("root_link"):
             link(plugin["id"] + " root", Path.home() / plugin["root_link"], package)
         if plugin.get("mcp"):
             try:
-                mcp = json.loads((package / ".mcp.json").read_text())
-                if not isinstance(mcp, dict) or not mcp:
+                mcp = read_json_object(package / ".mcp.json", plugin["id"] + " .mcp.json")
+                if not mcp:
                     raise ValueError("empty MCP definition")
                 record(plugin["id"] + " MCP", "ok", "Configuration present; account authorization is not checked")
             except (OSError, ValueError) as error:
@@ -98,15 +98,20 @@ def doctor(catalog, root, as_json=False):
     settings_path = Path.home() / ".claude/settings.json"
     registry_path = Path.home() / ".claude/plugins/installed_plugins.json"
     try:
-        settings = json.loads(settings_path.read_text())
-        registry = json.loads(registry_path.read_text()).get("plugins", {})
+        settings = read_json_object(settings_path, str(settings_path))
+        registry = read_json_object(registry_path, str(registry_path)).get("plugins", {})
+        if not isinstance(registry, dict):
+            raise ValueError("Claude plugin registry plugins entry must be an object")
+        enabled_map = settings.get("enabledPlugins", {})
+        if not isinstance(enabled_map, dict):
+            raise ValueError("Claude enabledPlugins must be an object")
         managed = {p[key] for p in catalog["plugins"] for key in ("id", "legacy_id")}
-        extra = {name for name, enabled in settings.get("enabledPlugins", {}).items() if enabled and name not in managed}
+        extra = {name for name, enabled in enabled_map.items() if enabled and name not in managed}
         if extra:
             record("unmanaged Claude plugins", "warn", "Outside the shared catalog: " + ", ".join(sorted(extra)))
         supported = {p["id"] for p in catalog["plugins"] if p["claude"]}
-        active = {name for name, enabled in settings.get("enabledPlugins", {}).items() if enabled}
-        active.update(name for name, rows in registry.items() if any(row.get("scope") == "user" for row in rows))
+        active = {name for name, enabled in enabled_map.items() if enabled}
+        active.update(name for name, rows in registry.items() if isinstance(rows, list) and any(isinstance(row, dict) and row.get("scope") == "user" for row in rows))
         retired = {name for name in active if name.endswith("@" + catalog["marketplace"]) and name not in supported}
         record("claude catalog membership", "fail" if retired else "ok", "Retired or unsupported plugins: " + ", ".join(sorted(retired)) if retired else "Only supported catalog plugins installed")
         for plugin in catalog["plugins"]:
@@ -114,9 +119,9 @@ def doctor(catalog, root, as_json=False):
                 continue
             expected = packages.plugin_version(catalog, plugin)
             rows = registry.get(plugin["id"], [])
-            row = next((r for r in rows if r.get("scope") == "user" and r.get("version") == expected), None)
-            enabled = settings.get("enabledPlugins", {}).get(plugin["id"]) is True
-            good = enabled and row and cache_matches(Path(row.get("installPath", "")), plugin["id"].split("@")[0])
+            row = next((r for r in rows if isinstance(r, dict) and r.get("scope") == "user" and r.get("version") == expected), None) if isinstance(rows, list) else None
+            enabled = enabled_map.get(plugin["id"]) is True
+            good = enabled and bool(row) and packages.cache_matches_receipt(Path(row.get("installPath", "")), plugin["id"].split("@")[0], receipt)
             record("claude " + plugin["id"], "ok" if good else "fail", "Expected " + expected)
     except (OSError, ValueError) as error:
         record("claude plugins", "fail", str(error))
@@ -128,7 +133,7 @@ def doctor(catalog, root, as_json=False):
         else:
             visible = [path for path in packages.exported_skill_documents(catalog) if path not in hidden]
             record(str(home) + " exported skill copies", "fail" if visible else "ok",
-                   "Codex lists these plugin skills twice: " + ", ".join(visible) if visible else "Hidden from Codex, which loads the plugin copies")
+                   "Codex lists these plugin skills twice: " + ", ".join(visible) if visible else "No duplicated exported plugin skill copies")
         enabled_plugins = codex_enabled_plugins(home / "config.toml")
         supported = {p["id"] for p in catalog["plugins"] if p["codex"]}
         retired = {name for name in enabled_plugins if name.endswith("@" + catalog["marketplace"]) and name not in supported}
@@ -142,15 +147,17 @@ def doctor(catalog, root, as_json=False):
             version = packages.plugin_version(catalog, plugin)
             cache = home / "plugins/cache" / catalog["marketplace"] / name / version
             enabled = plugin["id"] in enabled_plugins
-            good = enabled and cache_matches(cache, name)
+            good = enabled and packages.cache_matches_receipt(cache, name, receipt)
             record(str(home) + " " + name, "ok" if good else "fail", "Expected " + version)
 
     agy_config_dir = Path.home() / ".gemini/config"
     agy_plugins_dir = agy_config_dir / "plugins"
     try:
         agy_config_path = agy_config_dir / "config.json"
-        agy_config = json.loads(agy_config_path.read_text()) if agy_config_path.is_file() else {}
-        agy_plugin_prefs = agy_config.get("plugins", {}) if isinstance(agy_config, dict) else {}
+        agy_config = read_json_object(agy_config_path, str(agy_config_path)) if agy_config_path.is_file() else {}
+        agy_plugin_prefs = agy_config.get("plugins", {})
+        if not isinstance(agy_plugin_prefs, dict):
+            raise ValueError("agy config.json plugins must be an object")
         marker = "+" + catalog["marketplace"] + "."
         supported_agy = {p["id"].split("@")[0] for p in catalog["plugins"] if p["agy"]}
         retired_agy = []
@@ -160,7 +167,7 @@ def doctor(catalog, root, as_json=False):
                 if not entry.is_dir() or not manifest_path.is_file():
                     continue
                 try:
-                    manifest = json.loads(manifest_path.read_text())
+                    manifest = read_json_object(manifest_path, str(manifest_path))
                 except (OSError, ValueError):
                     continue
                 if marker in str(manifest.get("version", "")) and entry.name not in supported_agy:
@@ -177,7 +184,7 @@ def doctor(catalog, root, as_json=False):
             good = False
             if manifest_path.is_file():
                 try:
-                    manifest = json.loads(manifest_path.read_text())
+                    manifest = read_json_object(manifest_path, str(manifest_path))
                 except (OSError, ValueError):
                     manifest = {}
                 pref = agy_plugin_prefs.get(name, {}) if isinstance(agy_plugin_prefs, dict) else {}
@@ -185,27 +192,19 @@ def doctor(catalog, root, as_json=False):
                 mcp_ok = True
                 if plugin.get("mcp"):
                     try:
-                        mcp = json.loads((installed_dir / "mcp_config.json").read_text())
-                        mcp_ok = isinstance(mcp, dict) and bool(mcp.get("mcpServers"))
+                        mcp = read_json_object(installed_dir / "mcp_config.json", str(installed_dir / "mcp_config.json"))
+                        mcp_ok = bool(mcp.get("mcpServers"))
                     except (OSError, ValueError):
                         mcp_ok = False
-                skills_ok = True
-                if receipt:
-                    for skill in plugin["skills"]:
-                        prefix = "plugins/" + name + "/skills/" + skill + "/"
-                        for relative, digest in receipt["files"].items():
-                            if relative.startswith(prefix):
-                                path = installed_dir / relative[len("plugins/" + name + "/"):]
-                                if not path.is_file() or packages.file_hash(path) != digest:
-                                    skills_ok = False
-                                    break
+                skills_ok = packages.cache_matches_receipt(installed_dir, name, receipt, skills_only=True, skills=plugin["skills"])
                 good = manifest.get("version") == expected and bool(enabled) and mcp_ok and skills_ok
             record("agy " + name, "ok" if good else "fail", "Expected " + expected)
     except (OSError, ValueError) as error:
         record("agy plugins", "fail", str(error))
 
     for tool in ("claude", "codex", "agy", "node", "pnpm"):
-        found = shutil.which(tool) or (str(Path.home() / ".local/bin" / tool) if (Path.home() / ".local/bin" / tool).is_file() else None)
+        fallback = Path.home() / ".local/bin" / tool
+        found = shutil.which(tool) or (str(fallback) if fallback.is_file() and os.access(fallback, os.X_OK) else None)
         record("dependency " + tool, "ok" if found else "warn", found or "Not installed or not on PATH")
     record("runtime limits", "info", "OAuth grants and browser/model execution are not tested by this read-only check.")
     report = {"healthy": not any(c["status"] == "fail" for c in checks), "checks": checks}

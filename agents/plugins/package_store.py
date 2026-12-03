@@ -10,8 +10,8 @@ import tempfile
 import urllib.request
 
 
-# Bump when finish_release writes a different layout, so machines build a new release instead of reusing one that lacks the new files. 2 adds the Codex-native marketplace; 3 leaves out the skills a plugin lists in omit_skills.
-RELEASE_FORMAT = 3
+# Bump when finish_release writes a different layout, so machines build a new release instead of reusing one that lacks the new files. 2 adds the Codex-native marketplace; 3 leaves out omit_skills; 4 normalizes manifest names and supports mcp_only and strip_mcp_headers.
+RELEASE_FORMAT = 4
 
 
 def digest(catalog):
@@ -34,10 +34,24 @@ def package_path(catalog, plugin):
     return release_path(catalog) / "plugins" / plugin["id"].split("@")[0]
 
 
+def exported_skills(catalog):
+    # Export a plugin's skills into ~/.agents/skills and ~/.claude/skills only when at least one client does not install that plugin natively. When Claude, Codex, and agy all install it natively, exporting creates duplicate skill listings.
+    pairs = []
+    for plugin in catalog["plugins"]:
+        if plugin["claude"] and plugin["codex"] and plugin["agy"]:
+            continue
+        for skill in plugin["skills"]:
+            pairs.append((plugin, skill))
+    return pairs
+
+
 def exported_skill_documents(catalog):
-    # Canonical SKILL.md paths of the plugin skills exported into ~/.agents/skills, for plugins that Codex also installs natively.
-    return sorted(str((package_path(catalog, plugin) / "skills" / skill / "SKILL.md").resolve())
-                  for plugin in catalog["plugins"] if plugin["codex"] for skill in plugin["skills"])
+    # Canonical SKILL.md paths of exported plugin skills for plugins that Codex also installs natively.
+    return sorted(
+        str((package_path(catalog, plugin) / "skills" / skill / "SKILL.md").resolve())
+        for plugin, skill in exported_skills(catalog)
+        if plugin["codex"]
+    )
 
 
 def file_hash(path):
@@ -46,6 +60,26 @@ def file_hash(path):
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             hasher.update(block)
     return hasher.hexdigest()
+
+
+def cache_matches_receipt(cache, name, receipt, skills_only=False, skills=None):
+    if not cache.is_dir() or not receipt:
+        return False
+    plugin_prefix = "plugins/" + name + "/"
+    if skills_only:
+        prefixes = [plugin_prefix + "skills/" + skill + "/" for skill in (skills or [])]
+        for relative, expected in receipt["files"].items():
+            if any(relative.startswith(prefix) for prefix in prefixes):
+                path = cache / relative[len(plugin_prefix):]
+                if not path.is_file() or file_hash(path) != expected:
+                    return False
+        return True
+    for relative, expected in receipt["files"].items():
+        if relative.startswith(plugin_prefix):
+            path = cache / relative[len(plugin_prefix):]
+            if not path.is_file() or file_hash(path) != expected:
+                return False
+    return True
 
 
 def download(source, destination):
@@ -58,11 +92,12 @@ def download(source, destination):
 
 
 def unpack_package(archive, subdirectory, destination):
-    # Only regular files and directories from the selected upstream subtree are
-    # accepted. No archive symlinks, hard links, or traversal can escape it.
+    # Only regular files and directories from the selected upstream subtree are accepted; archive symlinks, hard links, and path traversal are rejected.
     count = 0
     with tarfile.open(archive) as bundle:
         members = bundle.getmembers()
+        if not members:
+            raise ValueError("Upstream archive is empty: " + str(archive))
         top = PurePosixPath(members[0].name).parts[0]
         prefix = PurePosixPath(top) / subdirectory
         for member in members:
@@ -88,6 +123,20 @@ def unpack_package(archive, subdirectory, destination):
         raise ValueError("Upstream package directory is empty: " + subdirectory)
 
 
+def strip_mcp_headers(mcp_path):
+    raw = json.loads(mcp_path.read_text())
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("Invalid MCP configuration: " + str(mcp_path))
+    servers = raw["mcpServers"] if isinstance(raw.get("mcpServers"), dict) else raw
+    cleaned = {}
+    for server_name, config in servers.items():
+        if isinstance(config, dict):
+            cleaned[server_name] = {k: v for k, v in config.items() if k != "headers"}
+        else:
+            cleaned[server_name] = config
+    mcp_path.write_text(json.dumps({"mcpServers": cleaned}, indent=2) + "\n")
+
+
 def finish_release(catalog, directory):
     entries, codex_entries = [], []
     for plugin in catalog["plugins"]:
@@ -95,29 +144,43 @@ def finish_release(catalog, directory):
         package = directory / "plugins" / name
         manifest_path = package / ".claude-plugin/plugin.json"
         manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"name": name}
+        manifest["name"] = name
         manifest["version"] = plugin_version(catalog, plugin)
+        if plugin.get("mcp_only"):
+            for component in ("skills", "commands"):
+                component_dir = package / component
+                if component_dir.exists():
+                    shutil.rmtree(component_dir)
+                manifest.pop(component, None)
         if plugin.get("lspServers"):
             manifest["lspServers"] = plugin["lspServers"]
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-        # Native manifests take precedence over Claude's compatibility manifest.
-        # Keep every manifest on the same source-derived cache version.
+        # Native manifests take precedence over Claude's compatibility manifest, so keep every manifest on the same normalized name and pinned version.
         for relative in ("plugin.json", ".codex-plugin/plugin.json"):
             path = package / relative
             if path.is_file():
                 native = json.loads(path.read_text())
+                native["name"] = name
                 native["version"] = manifest["version"]
+                if plugin.get("mcp_only"):
+                    native.pop("skills", None)
+                    native.pop("commands", None)
                 path.write_text(json.dumps(native, indent=2) + "\n")
         for skill in plugin["skills"]:
             if not (package / "skills" / skill / "SKILL.md").is_file():
                 raise ValueError("Upstream skill is missing: " + name + "/" + skill)
-        # Skills the catalog turns off leave the release entirely, so neither client's native plugin lists them.
+        # Skills the catalog turns off leave the release entirely, so no client's native plugin lists them.
         for skill in plugin.get("omit_skills", []):
             if not (package / "skills" / skill / "SKILL.md").is_file():
                 raise ValueError("Omitted upstream skill is missing: " + name + "/" + skill)
             shutil.rmtree(package / "skills" / skill)
-        if plugin.get("mcp") and not (package / ".mcp.json").is_file():
-            raise ValueError("Upstream MCP configuration is missing: " + name)
+        if plugin.get("mcp"):
+            mcp_path = package / ".mcp.json"
+            if not mcp_path.is_file():
+                raise ValueError("Upstream MCP configuration is missing: " + name)
+            if plugin.get("strip_mcp_headers"):
+                strip_mcp_headers(mcp_path)
         entries.append({"name": name, "source": "./plugins/" + name,
                         "version": manifest["version"], "description": manifest.get("description", name)})
         if plugin.get("codex"):
@@ -174,8 +237,7 @@ def prepare(catalog):
             name = plugin["id"].split("@")[0]
             unpack_package(archives[plugin["source"]], plugin["path"], output / "plugins" / name)
         finish_release(catalog, output)
-        # Publish only complete releases. A failed download or validation leaves
-        # the previous release and every live skill link untouched.
+        # Publish only complete releases so a failed download or validation leaves the previous release and live links untouched.
         os.rename(output, destination)
     verify_release(catalog)
     print("[OK] Prepared pinned shared packages: " + str(destination), flush=True)

@@ -1,9 +1,7 @@
 ---
 name: interview
 description: >
-  Use when the user types /interview, or asks Claude to interview them, ask clarifying questions, or pin down requirements before doing a task.
-  Turns a task request into a short multiple-choice interview (AskUserQuestion) that settles goal, scope, behavior, constraints, and verification, always ends with an open "anything else?" question, then prints a requirements brief and carries out the task against it.
-  Asks only what the codebase cannot answer; everything in code is Claude's to check.
+  Turn a task request into a short multiple-choice requirements interview before building, settling goal, scope, behavior, constraints, and verification, then printing a brief and executing against it. Use when the user runs /interview (or $interview) or asks to be interviewed or asked clarifying questions first. Not for quick one-question clarifications or code-comprehension quizzes (use quiz).
 ---
 
 # /interview: requirements interview before doing a task
@@ -16,10 +14,14 @@ The interview exists because intent lives only in the user's head. Everything el
 
 ## Invocation
 
-- `/interview <task>`: the argument is the task.
-- `/interview` alone: the task is the most recent request in the conversation. If there is none, ask for it in one plain sentence, without AskUserQuestion.
+- `/interview <task>` (or `$interview <task>` in Codex): the argument is the task.
+- `/interview` alone: the task is the most recent request in the conversation. If there is none, ask for it in one plain sentence, without an interactive question widget.
 - Also applies when the user says "interview me", "ask me questions first", or "make sure you understand what I want before starting".
 - `--deep` raises the caps in R4. `--brief-only` stops after Phase 4's brief without doing the task.
+
+## Question tool by client
+
+Use the active client's interactive multiple-choice question tool: `AskUserQuestion` in Claude Code (supports `header`, `options`, `multiSelect`, `preview`), `ask_question` in agy (supports `question`, `options`, `is_multi_select`), or `request_user_input` / concise numbered options in prose in Codex when no multiple-choice widget is available.
 
 ## Hard rules
 
@@ -27,17 +29,17 @@ The interview exists because intent lives only in the user's head. Everything el
 - R2. Never ask what the repo, git history, tests, or docs can answer. Read first. Ask only when the reading is genuinely ambiguous, and then say what you found so the user is choosing between real states, not guessing at them.
 - R3. Options are concrete, mutually exclusive alternatives, each with a one-line consequence in its description. Put your recommended option first, label it "(Recommended)", and say why in its description. Never offer an option you would refuse to build.
 - R4. Bound the interview: at most 3 rounds and 10 questions by default, 5 rounds and 20 with `--deep`. Stop earlier when no remaining question passes R1.
-- R5. Batch independent questions into one AskUserQuestion call, up to 4. Ask dependent follow-ups in the next round, never in the same one.
+- R5. Batch independent questions into one question-tool call, up to 4. Ask dependent follow-ups in the next round, never in the same one.
 - R6. Always end with the open question in Phase 3, even when everything seems settled. It is the only question that can surface what you did not think to ask.
 - R7. Record every answer in the brief: chosen options, free text typed under "Other", and the defaults the user accepted by picking the recommended option. Also record the assumptions you did not ask about, with their evidence.
-- R8. Do not start the task before the brief is printed. After the brief, do the task, unless plan mode is active (the brief becomes the top of the plan), `--brief-only` was passed, or the user says stop.
+- R8. Do not start the task before the brief is printed. After the brief, do the task, unless a planning mode is active (the brief becomes the top of the plan), `--brief-only` was passed, or the user says stop.
 - R9. Never pad a round. If Phase 0 leaves one real question, ask one question.
 - R10. Leading questions are forbidden. Do not phrase options so that one is the only reasonable pick; if that is the case, it is a default, not a question (R1).
 
 ## Phase 0: Ground
 
 - 0.1 Restate the task privately in one sentence. List the nouns it touches: components, files, commands, users, data.
-- 0.2 Reconnoiter the repo: the files those nouns map to, the patterns they already follow, the tests that cover them, the conventions in `CLAUDE.md` and `AGENTS.md`, and the last few commits that touched the same area. Time-box this: it is reconnaissance for question-writing, not implementation.
+- 0.2 Reconnoiter the repo: the files those nouns map to, the patterns they already follow, the tests that cover them, the conventions in `AGENTS.md` (and `CLAUDE.md` when present), and the last few commits that touched the same area. Time-box this: it is reconnaissance for question-writing, not implementation.
 - 0.3 Write down privately what you would assume if you had to start now. Each assumption you are confident in becomes a stated default in the brief. Each assumption you are not confident in becomes a candidate question.
 - 0.4 Write down the ambiguities in the request itself: words with more than one reading, an unstated success criterion, a scope boundary the user did not draw.
 
@@ -57,13 +59,13 @@ Run every candidate through R1 and R2. Sort survivors by how much they change th
 
 ## Phase 2: Ask in rounds
 
-For each round, one AskUserQuestion call with 1-4 questions:
+For each round, one question-tool call with 1-4 questions (mapping fields to the active client's tool):
 
-- `header`: at most 12 characters, naming the topic (for example "Scope", "Errors", "Tests").
+- `header` (where supported): at most 12 characters, naming the topic (for example "Scope", "Errors", "Tests").
 - `question`: one complete sentence ending in a question mark, with the context the user needs to answer it. Quote what you found in the repo when the answer depends on it.
 - `options`: 2-4, recommended first with "(Recommended)", each description stating the consequence ("adds a migration; existing rows get NULL").
-- `multiSelect: true` when choices are not exclusive (which tests to write, which platforms to support).
-- `preview` when the options are shapes the user should compare: an API signature, a CLI transcript, a file layout, a config snippet.
+- multi-select (`multiSelect: true` / `is_multi_select: true`) when choices are not exclusive (which tests to write, which platforms to support).
+- `preview` (where supported) when the options are shapes the user should compare: an API signature, a CLI transcript, a file layout, a config snippet.
 
 After each round, re-plan before the next one. Answers make some drafted questions moot (drop them) and open new forks (add them, subject to R1 and R4). When an answer contradicts something Phase 0 found in the repo, say what you found and ask which wins, in the next round.
 
@@ -71,9 +73,9 @@ Stop when no remaining question passes R1, or the R4 cap is hit.
 
 ## Phase 3: The open question
 
-Always the final AskUserQuestion of the interview:
+Always the final question of the interview:
 
-- `header`: "Anything else"
+- `header` (where supported): "Anything else"
 - `question`: "Anything else I should know before I start? Constraints, preferences, worries, or context I did not ask about."
 - `options`: "Nothing else, go ahead" (first) and "There is more (pick Other and type it)".
 

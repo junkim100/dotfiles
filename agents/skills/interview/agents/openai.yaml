@@ -1,0 +1,4 @@
+interface:
+  display_name: "Interview"
+  short_description: "Clarify task requirements with a short multiple-choice interview before building"
+  default_prompt: "Use $interview to clarify requirements for this task before implementing."

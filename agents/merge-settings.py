@@ -97,6 +97,8 @@ def main():
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dotfiles" / args.state
     old = read_json(state) if state.is_file() else {}
 
+    if live_path.is_dir() and not live_path.is_symlink():
+        sys.exit("[ERROR] " + str(live_path) + " is a directory; move it aside, then rerun.")
     mode = 0o600
     if live_path.is_symlink():
         # Earlier installs linked the live file into this repository; keep what it holds and replace the link with a real file.
@@ -117,7 +119,8 @@ def main():
         print("  [OK] merged " + str(tracked) + " into " + str(live_path))
     else:
         print("  [SKIP] " + str(live_path) + " already has the tracked settings")
-    write_json(state, new, 0o600)
+    if old != new or not state.is_file():
+        write_json(state, new, 0o600)
 
 
 if __name__ == "__main__":
