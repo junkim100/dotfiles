@@ -77,6 +77,10 @@ def openai_problems(path):
                 found.append("unknown field " + section + "." + field)
             elif OPENAI_FIELDS[section][field] and len(value) > OPENAI_FIELDS[section][field]:
                 found.append(section + "." + field + " is longer than " + str(OPENAI_FIELDS[section][field]) + " characters")
+        elif re.match(r"    ", line) and section in OPENAI_FIELDS:
+            continue
+        else:
+            found.append("unexpected line: " + line.strip())
     return found
 
 
@@ -110,7 +114,7 @@ def skill_problems(directory):
 
 
 def main():
-    roots = [Path(arg) for arg in sys.argv[1:]] or sorted(p.parent for p in (ROOT / "agents/skills").glob("*/SKILL.md"))
+    roots = [Path(arg) for arg in sys.argv[1:]] or sorted(p for p in (ROOT / "agents/skills").iterdir() if p.is_dir())
     failed = False
     for directory in roots:
         for problem in skill_problems(directory):

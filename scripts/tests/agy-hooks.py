@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 JEV_DELEGATION = ROOT / "agents/jev-delegation/jev-delegation"
 JEV_OBSERVE = ROOT / "agents/jev-delegation/jev-observe"
@@ -243,6 +244,97 @@ class AgySetupMcpTests(unittest.TestCase):
         )
         manifest = json.loads(result.stdout)
         self.assertIn("https://antigravity.google/oauth-callback", manifest["oauth_config"]["redirect_urls"])
+
+    def test_verify_bearer_handles_ok_string_error_dict_error_and_timeout(self):
+        import io
+        import urllib.error
+        from unittest.mock import MagicMock, patch
+        mod = self.load_module()
+
+        ok_resp = MagicMock()
+        ok_resp.__enter__.return_value = ok_resp
+        ok_resp.status = 200
+        ok_resp.read.return_value = b'event: message\ndata: {"result":{"serverInfo":{"name":"slack-mcp","version":"1.0"}}}\n'
+        with patch("urllib.request.urlopen", return_value=ok_resp):
+            ok, detail = mod.verify_bearer(mod.SLACK_URL, "xoxp-ok")
+        self.assertTrue(ok)
+        self.assertIn("slack-mcp 1.0", detail)
+
+        str_err = urllib.error.HTTPError(mod.SLACK_URL, 401, "Unauthorized", {}, io.BytesIO(b'{"error":"invalid_token"}'))
+        with patch("urllib.request.urlopen", side_effect=str_err):
+            ok, detail = mod.verify_bearer(mod.SLACK_URL, "xoxp-bad")
+        self.assertFalse(ok)
+        self.assertIn("invalid_token", detail)
+
+        dict_err = urllib.error.HTTPError(mod.SLACK_URL, 400, "Bad Request", {}, io.BytesIO(b'{"error":{"message":"App is not enabled"}}'))
+        with patch("urllib.request.urlopen", side_effect=dict_err):
+            ok, detail = mod.verify_bearer(mod.SLACK_URL, "xoxp-disabled")
+        self.assertFalse(ok)
+        self.assertIn("App is not enabled", detail)
+
+        with patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+            ok, detail = mod.verify_bearer(mod.SLACK_URL, "xoxp-slow")
+        self.assertFalse(ok)
+        self.assertIn("timed out", detail)
+
+    def test_save_config_rejects_symlink_and_directory(self):
+        mod = self.load_module()
+        target_dir = Path(self.temp.name) / "dir_config"
+        target_dir.mkdir()
+        with self.assertRaisesRegex(ValueError, "directory"):
+            mod.save_config(target_dir, {"mcpServers": {}})
+        link = Path(self.temp.name) / "link_config.json"
+        link.symlink_to(self.config)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            mod.save_config(link, {"mcpServers": {}})
+
+    def test_setup_github_uses_gh_token_and_preserves_slack(self):
+        import io
+        from unittest.mock import patch
+        self.config.write_text(json.dumps({"mcpServers": {"slack": {"serverUrl": "https://mcp.slack.com/mcp"}}}), encoding="utf-8")
+        mod = self.load_module()
+        out = io.StringIO()
+        with patch("subprocess.check_output", return_value="gho_secret_token\n"), \
+             patch("sys.stdout", out):
+            mod.setup_github(self.config, verify=False)
+        self.assertNotIn("gho_secret_token", out.getvalue())
+        saved = json.loads(self.config.read_text(encoding="utf-8"))
+        self.assertIn("slack", saved["mcpServers"])
+        self.assertEqual(saved["mcpServers"]["github"]["headers"]["Authorization"], "Bearer gho_secret_token")
+
+    def test_eval_wiki_hook_codex_prompt_and_session_start(self):
+        repo = Path(self.temp.name) / "solar-eval"
+        wbl = repo / "eval/wbl-eval"
+        loader = wbl / ".claude/hooks/load-eval-wiki.sh"
+        loader.parent.mkdir(parents=True)
+        loader.write_text('#!/bin/sh\nprintf \'{"hookSpecificOutput":{"additionalContext":"wiki loaded"}}\'\n', encoding="utf-8")
+        loader.chmod(0o755)
+        env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")}
+        env["HOME"] = self.temp.name
+        env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        subprocess.run(["git", "-C", str(repo), "init", "-q"], env=env, check=True)
+        # Missing wiki index triggers NOT_CLONED_NOTICE on Codex prompt mode.
+        missing_res = subprocess.run(
+            [str(EVAL_WIKI_HOOK), "prompt"],
+            cwd=str(wbl), input="", env=env, capture_output=True, text=True, check=True,
+        )
+        self.assertIn("NOT CLONED", missing_res.stdout)
+        # session-start forwards loader JSON.
+        start_res = subprocess.run(
+            [str(EVAL_WIKI_HOOK), "session-start"],
+            cwd=str(wbl), input="", env=env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(start_res.stdout)["hookSpecificOutput"]["additionalContext"], "wiki loaded")
+        # Present wiki index suppresses prompt notice.
+        index = wbl / "eval-wiki/wiki/index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text("# Index\n", encoding="utf-8")
+        present_res = subprocess.run(
+            [str(EVAL_WIKI_HOOK), "prompt"],
+            cwd=str(wbl), input="", env=env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(present_res.stdout.strip(), "")
 
 
 if __name__ == "__main__":

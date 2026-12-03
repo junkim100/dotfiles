@@ -1,0 +1,33 @@
+" Shared Vim configuration for macOS and Ubuntu.
+set nocompatible
+set encoding=utf-8
+syntax enable
+filetype plugin indent on
+
+" UI
+set number
+set showcmd
+set wildmenu
+set laststatus=2
+set mouse=a
+
+" Search
+set hlsearch
+set incsearch
+set ignorecase
+set smartcase
+
+" Editing
+set hidden
+set expandtab
+set tabstop=4
+set shiftwidth=4
+set softtabstop=4
+set autoindent
+set smartindent
+set backspace=indent,eol,start
+
+" System clipboard on macOS
+if has('macunix')
+  set clipboard=unnamed
+endif

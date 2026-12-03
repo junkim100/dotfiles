@@ -63,7 +63,7 @@ def inside_repository(link):
 
 def read_json(path):
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except ValueError as error:
         sys.exit("[ERROR] " + str(path) + " is not valid JSON (" + str(error) + "); fix or move it, then rerun.")
 
@@ -72,7 +72,7 @@ def write_json(path, data, mode):
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
     try:
-        with os.fdopen(descriptor, "w") as stream:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             stream.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         os.chmod(temporary, mode)
         os.replace(temporary, path)

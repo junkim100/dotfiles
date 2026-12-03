@@ -3,14 +3,18 @@
 
 import argparse
 import getpass
+import http.client
 import json
 import os
 from pathlib import Path
+import ssl
 import subprocess
 import sys
 import tempfile
 import urllib.error
 import urllib.request
+
+sys.dont_write_bytecode = True
 
 DEFAULT_CONFIG = Path.home() / ".gemini/config/mcp_config.json"
 SLACK_URL = "https://mcp.slack.com/mcp"
@@ -64,7 +68,7 @@ SLACK_MANIFEST = {
 def load_config(path):
     if not path.exists():
         return {"mcpServers": {}}
-    raw = path.read_text().strip()
+    raw = path.read_text(encoding="utf-8").strip()
     if not raw:
         return {"mcpServers": {}}
     data = json.loads(raw)
@@ -79,6 +83,10 @@ def load_config(path):
 
 
 def save_config(path, data):
+    if path.is_symlink():
+        raise ValueError("Refusing to overwrite symlink: " + str(path))
+    if path.is_dir():
+        raise ValueError("Refusing to overwrite directory: " + str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     rendered = json.dumps(data, indent=2, sort_keys=True) + "\n"
     fd, tmp_name = tempfile.mkstemp(prefix=".mcp_config-", suffix=".tmp", dir=str(path.parent))
@@ -92,6 +100,13 @@ def save_config(path, data):
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise
+
+
+def ssl_context():
+    # Match scripts/upstream-report: keep chain and hostname verification while allowing corporate TLS proxies on Python 3.13+.
+    context = ssl.create_default_context()
+    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
+    return context
 
 
 def verify_bearer(url, token):
@@ -116,7 +131,7 @@ def verify_bearer(url, token):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=15, context=ssl_context()) as response:
             body = response.read().decode("utf-8", errors="replace")
             return True, "HTTP " + str(response.status) + " (" + extract_server_label(body) + ")"
     except urllib.error.HTTPError as error:
@@ -125,13 +140,19 @@ def verify_bearer(url, token):
         if raw:
             try:
                 parsed = json.loads(raw)
-                message = (parsed.get("error") or {}).get("message") if isinstance(parsed, dict) else None
-                snippet = str(message) if message else raw[:500]
+                err_val = parsed.get("error") if isinstance(parsed, dict) else None
+                if isinstance(err_val, dict) and err_val.get("message"):
+                    snippet = str(err_val["message"])
+                elif isinstance(err_val, str) and err_val:
+                    snippet = err_val
+                else:
+                    snippet = raw[:500]
             except json.JSONDecodeError:
                 snippet = raw.splitlines()[0][:500]
         return False, "HTTP " + str(error.code) + ": " + snippet
-    except urllib.error.URLError as error:
-        return False, "Connection failed: " + str(error.reason)
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as error:
+        reason = getattr(error, "reason", None) or str(error)
+        return False, "Connection failed: " + str(reason)
 
 
 def extract_server_label(body):
@@ -143,10 +164,13 @@ def extract_server_label(body):
             parsed = json.loads(text)
         except json.JSONDecodeError:
             continue
-        info = ((parsed.get("result") or {}).get("serverInfo") or {})
-        if info.get("name"):
+        if not isinstance(parsed, dict):
+            continue
+        result = parsed.get("result")
+        info = result.get("serverInfo") if isinstance(result, dict) else None
+        if isinstance(info, dict) and info.get("name"):
             version = info.get("version")
-            return info["name"] + (" " + str(version) if version else "")
+            return str(info["name"]) + (" " + str(version) if version else "")
     return "MCP initialize succeeded"
 
 

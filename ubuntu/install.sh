@@ -20,7 +20,7 @@ use_repository_hooks
 
 # Create symbolic links for .bashrc and .vimrc
 link_file "$SCRIPT_DIR/.bashrc" "$HOME/.bashrc"
-link_file "$SCRIPT_DIR/.vimrc" "$HOME/.vimrc"
+link_file "$DOTFILES_DIR/common/vim/vimrc" "$HOME/.vimrc"
 
 # bat config
 run mkdir -p "$HOME/.config/bat"
@@ -32,6 +32,7 @@ link_file "$DOTFILES_DIR/common/ranger/rc.conf" "$HOME/.config/ranger/rc.conf"
 
 # urlview, for the tmux URL picker on prefix + u
 link_file "$DOTFILES_DIR/common/urlview/config" "$HOME/.urlview"
+link_file "$DOTFILES_DIR/common/urlview/open-url" "$HOME/.config/urlview/open-url"
 
 step "System packages"
 run_installer "$SCRIPT_DIR/install_packages.sh"

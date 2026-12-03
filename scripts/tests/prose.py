@@ -19,9 +19,14 @@ EXEMPT = {
 }
 
 
+SCISSORS = "# ------------------------ >8 ------------------------"
+
+
 def problems(text, label, skip_comments=False):
     found = []
     for number, line in enumerate(text.splitlines(), 1):
+        if skip_comments and line == SCISSORS:
+            break
         if skip_comments and line.startswith("#"):
             continue
         for dash, name in DASHES.items():

@@ -1,9 +1,18 @@
 # ─── Always-load (interactive AND non-interactive shells) ────────
 # Needed for commands that agent tools run over SSH.
 
-# PATH additions
+# PATH additions (deduplicated)
+_dotfiles_path_prepend() {
+  [ -d "$1" ] || return 0
+  case ":$PATH:" in
+    *":$1:"*) ;;
+    *) export PATH="$1:$PATH" ;;
+  esac
+}
 export BUN_INSTALL="$HOME/.bun"
-export PATH="$BUN_INSTALL/bin:$HOME/.local/bin:$PATH"
+_dotfiles_path_prepend "$HOME/.local/bin"
+_dotfiles_path_prepend "$BUN_INSTALL/bin"
+unset -f _dotfiles_path_prepend
 
 # Editor. Without this, `git commit` with no -m and `git rebase -i` get plain vim
 # rather than the neovim setup this repo installs into ~/.local/bin.
@@ -12,17 +21,14 @@ if command -v nvim > /dev/null 2>&1; then
   export VISUAL="nvim"
 fi
 
-# Disable shell auto-logout on idle
-export TMOUT=0
-
-# nvm: load in non-interactive shells too (must precede the interactive guard below)
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-
-# Project cwd default
-if [ -d "/data/project/private/junkim/" ]; then
-  cd /data/project/private/junkim/
+# Disable shell auto-logout on idle (skip silently on hosts with readonly TMOUT)
+if ( TMOUT=0 ) 2>/dev/null; then
+  export TMOUT=0
 fi
+
+# nvm: load once here for both non-interactive SSH agent commands and interactive shells
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" >/dev/null 2>&1
 
 # ~/.bashrc: executed by bash(1) for non-login shells.
 # see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)
@@ -33,6 +39,11 @@ case $- in
     *i*) ;;
       *) return;;
 esac
+
+# Project cwd default for fresh interactive login shells outside tmux
+if [ "$PWD" = "$HOME" ] && [ -z "${TMUX:-}" ] && [ -d "/data/project/private/junkim/" ]; then
+  cd /data/project/private/junkim/
+fi
 
 # don't put duplicate lines or lines starting with space in the history.
 # See bash(1) for more options
@@ -63,7 +74,7 @@ fi
 
 # set a fancy prompt (non-color, unless we know we "want" color)
 case "$TERM" in
-    xterm-color|*-256color) color_prompt=yes;;
+    xterm-color|*-256color|xterm-ghostty|xterm-kitty|*-direct) color_prompt=yes;;
 esac
 
 # uncomment for a colored prompt, if the terminal has the capability; turned
@@ -117,7 +128,6 @@ fi
 alias ll='ls -alF'
 alias la='ls -A'
 alias l='ls -CF'
-alias claudeyolo='clear && claude --dangerously-skip-permissions'
 
 # Alias definitions.
 # You may want to put all your additions into a separate file like
@@ -147,22 +157,24 @@ if [ $? -eq 0 ]; then
 else
     if [ -f "$HOME/miniconda3/etc/profile.d/conda.sh" ]; then
         . "$HOME/miniconda3/etc/profile.d/conda.sh"
-    else
-        export PATH="$HOME/miniconda3/bin:$PATH"
+    elif [ -d "$HOME/miniconda3/bin" ]; then
+        case ":$PATH:" in
+          *":$HOME/miniconda3/bin:"*) ;;
+          *) export PATH="$HOME/miniconda3/bin:$PATH" ;;
+        esac
     fi
 fi
 unset __conda_setup
 # <<< conda initialize <<<
 
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
 ##### Shared shell configuration #####
 # Locate the checkout, then load shared aliases and automatic updates.
 for _d in "${DOTFILES_DIR:-}" "$HOME/.config/dotfiles/repo" "$HOME/dotfiles"; do
   if [ -n "$_d" ] && [ -r "$_d/common/shell/autopull.sh" ]; then
-    . "$_d/common/shell/aliases.sh"
+    export DOTFILES_DIR="$_d"
+    [ -r "$_d/common/shell/aliases.sh" ] && . "$_d/common/shell/aliases.sh"
     . "$_d/common/shell/autopull.sh"
     break
   fi

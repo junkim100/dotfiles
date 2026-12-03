@@ -9,3 +9,6 @@ agents/claude-code/settings.json.bak
 
 # Python bytecode caches from skill scripts
 __pycache__/
+
+# Orca local workspace drops
+.orca/

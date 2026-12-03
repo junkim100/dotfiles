@@ -13,6 +13,7 @@ permissions:
 jobs:
   report:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
 
@@ -27,14 +28,27 @@ jobs:
           set -e
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           echo "status=$status" >> "$GITHUB_OUTPUT"
-          [ "$status" -ne 1 ] || { echo "A source could not be read; see the summary." >&2; exit 1; }
+          case "$status" in
+            0|3) ;;
+            *)
+              echo "scripts/upstream-report exited with unexpected status $status; see the summary." >&2
+              exit "$status"
+              ;;
+          esac
 
-      - name: Open or update the upstream issue
-        if: steps.report.outputs.status == '3'
+      - name: Open, update, or close the upstream issue
+        if: steps.report.outputs.status == '0' || steps.report.outputs.status == '3'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           title="Upstream updates available"
+          number=$(gh issue list --state open --limit 100 --json number,title --jq --arg title "$title" '[.[] | select(.title == $title)][0].number // empty')
+          if [ "${{ steps.report.outputs.status }}" = "0" ]; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "All pinned dependencies are up to date."
+            fi
+            exit 0
+          fi
           {
             echo "The weekly upstream report found newer versions. Nothing was upgraded."
             echo
@@ -42,7 +56,6 @@ jobs:
             echo
             echo "Upgrade deliberately: update the pin in agents/plugins/catalog.json and run agents/plugins/install.sh, bump GRAPHIFY_VERSION in agents/graphify/install.sh, or rerun OpenAI's Codex installer with CODEX_HOME set to ~/.codex on each machine (see scripts/upstream-report)."
           } > body.md
-          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
           if [ -n "$number" ]; then
             gh issue edit "$number" --body-file body.md
           else

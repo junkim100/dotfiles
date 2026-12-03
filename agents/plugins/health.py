@@ -129,9 +129,13 @@ def doctor(catalog, root, as_json=False):
         if hidden is None:
             record(str(home) + " exported skill copies", "warn", "Python 3.11 or later is needed to read skill rules from config.toml")
         else:
+            stale_rules = sorted(path for path in hidden if releases_root in Path(path).parents)
             visible = [path for path in packages.exported_skill_documents(catalog) if path not in hidden]
-            record(str(home) + " exported skill copies", "fail" if visible else "ok",
-                   "Codex lists these plugin skills twice: " + ", ".join(visible) if visible else "No duplicated exported plugin skill copies")
+            problems = (["Codex lists these plugin skills twice: " + ", ".join(visible)] if visible else []) + (
+                ["Stale release skill rules in config.toml: " + ", ".join(stale_rules)] if stale_rules and not visible else []
+            )
+            record(str(home) + " exported skill copies", "fail" if problems else "ok",
+                   "; ".join(problems) if problems else "No duplicated or stale exported plugin skill rules")
         enabled_plugins = codex_enabled_plugins(home / "config.toml")
         supported = {p["id"] for p in catalog["plugins"] if p["codex"]}
         retired = {name for name in enabled_plugins if name.endswith("@" + catalog["marketplace"]) and name not in supported}

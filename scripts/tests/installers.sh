@@ -15,7 +15,7 @@ fail() { echo "installer check failed: $*" >&2; exit 1; }
 agent_bin="$TEMP_DIR/agent-bin"
 agent_home="$TEMP_DIR/agent-home"
 mkdir -p "$agent_bin" "$agent_home"
-for tool in bash sh dirname basename mkdir readlink ln rm mktemp cat chmod; do
+for tool in bash sh dirname basename mkdir readlink ln rm mktemp cat chmod env; do
   ln -s "$(command -v "$tool")" "$agent_bin/$tool"
 done
 
@@ -260,6 +260,37 @@ HOME="$unprivileged_home" PATH="$package_bin:$agent_bin" TEST_MISSING_PACKAGE=1 
   || { cat "$TEMP_DIR/packages.log"; fail "missing sudo prevented optional package handling"; }
 [[ ! -e $unprivileged_home/apt-calls ]] || fail "unprivileged installer attempted apt without sudo"
 grep -q '\[WARN\].*No passwordless sudo' "$TEMP_DIR/packages.log" || fail "unprivileged installer silently skipped missing packages"
+
+# Verify ~/.local/bin/nvitop is detected even when ~/.local/bin is not yet on PATH.
+nvitop_home="$TEMP_DIR/nvitop-home"
+mkdir -p "$nvitop_home/.local/bin"
+printf '#!/bin/sh\nexit 0\n' > "$nvitop_home/.local/bin/nvitop"
+chmod +x "$nvitop_home/.local/bin/nvitop"
+nvitop_bin="$TEMP_DIR/nvitop-bin"
+mkdir -p "$nvitop_bin"
+for tool in uname dpkg-query id apt-get bat; do
+  ln -s "$package_bin/$tool" "$nvitop_bin/$tool"
+done
+HOME="$nvitop_home" PATH="$nvitop_bin:$agent_bin" bash "$DOTFILES_DIR/ubuntu/install_packages.sh" > "$TEMP_DIR/nvitop.log" 2>&1 \
+  || { cat "$TEMP_DIR/nvitop.log"; fail "existing ~/.local/bin/nvitop was not detected off PATH"; }
+grep -q '\[SKIP\] nvitop already installed' "$TEMP_DIR/nvitop.log" || fail "nvitop off PATH did not skip cleanly"
+
+# Verify common/urlview/open-url dispatches the exact URL without extra quoting.
+url_bin="$TEMP_DIR/url-bin"
+url_home="$TEMP_DIR/url-home"
+mkdir -p "$url_bin" "$url_home"
+cat > "$url_bin/uname" <<'UNAME'
+#!/bin/sh
+echo Darwin
+UNAME
+cat > "$url_bin/open" <<'OPEN'
+#!/bin/sh
+printf '%s' "$1" > "$HOME/opened-url"
+OPEN
+chmod +x "$url_bin/uname" "$url_bin/open"
+HOME="$url_home" PATH="$url_bin:$agent_bin" "$DOTFILES_DIR/common/urlview/open-url" 'https://example.com/a?x=1&y=2' \
+  || fail "open-url failed on Darwin dispatch"
+[[ $(cat "$url_home/opened-url") == 'https://example.com/a?x=1&y=2' ]] || fail "open-url corrupted URL"
 
 conda_home="$TEMP_DIR/conda-home"
 mkdir -p "$conda_home/miniconda3/bin"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PYTHONDONTWRITEBYTECODE=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOTFILES_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 LINK_FILE="$SCRIPT_DIR/link-file"
@@ -31,6 +32,8 @@ check_alias() {
 check_alias .gitconfig common/git/config
 check_alias macOS/.tmux.conf ../common/tmux/tmux.conf
 check_alias ubuntu/.tmux.conf ../common/tmux/tmux.conf
+check_alias macOS/.vimrc ../common/vim/vimrc
+check_alias ubuntu/.vimrc ../common/vim/vimrc
 check_alias macOS/bat/config ../../common/bat/config
 check_alias ubuntu/bat/config ../../common/bat/config
 check_alias macOS/ranger/rc.conf ../../common/ranger/rc.conf
@@ -117,11 +120,20 @@ sh -n "$DOTFILES_DIR/common/shell/autopull.sh"
 
 
 while IFS= read -r script; do
-  case "$(sed -n '1p' "$script")" in
-    *bash*) bash -n "$script" ;;
-    '#!/bin/sh') sh -n "$script" ;;
+  first_line=$(sed -n '1p' "$script")
+  case "$first_line" in
+    '#!'*bash*) bash -n "$script" ;;
+    '#!/bin/sh'|'#!/usr/bin/env sh') sh -n "$script" ;;
+    '#!'*python3*) PYTHONPYCACHEPREFIX="$TEMP_DIR/pycache" python3 -m py_compile "$script" ;;
   esac
-done < <(find "$DOTFILES_DIR" \( -path "$DOTFILES_DIR/.git" -o -path "$DOTFILES_DIR/lazyvim" \) -prune -o -type f -print)
+  case "$script" in
+    *.py) PYTHONPYCACHEPREFIX="$TEMP_DIR/pycache" python3 -m py_compile "$script" ;;
+  esac
+done < <(find "$DOTFILES_DIR" \( -path "$DOTFILES_DIR/.git" -o -path "$DOTFILES_DIR/lazyvim" -o -path "$DOTFILES_DIR/.orca" -o -name '__pycache__' \) -prune -o -type f -print)
+
+if command -v ruby >/dev/null 2>&1; then
+  ruby -c "$DOTFILES_DIR/Casks/globalprotect.rb" >/dev/null
+fi
 
 bash -n "$DOTFILES_DIR/ubuntu/.bashrc"
 if command -v zsh >/dev/null 2>&1; then
@@ -136,7 +148,15 @@ while IFS= read -r installer; do
   if grep -Eq '(^|[[:space:]])ln[[:space:]]+-s' "$installer"; then
     fail "$installer bypasses scripts/link-file"
   fi
-done < <(find "$DOTFILES_DIR" \( -path "$DOTFILES_DIR/.git" -o -path "$DOTFILES_DIR/lazyvim" \) -prune -o -type f \( -name 'install.sh' -o -name 'setup*.sh' \) -print)
+done < <(find "$DOTFILES_DIR" \( -path "$DOTFILES_DIR/.git" -o -path "$DOTFILES_DIR/lazyvim" -o -path "$DOTFILES_DIR/.orca" -o -path "$DOTFILES_DIR/scripts/tests" -o -name '__pycache__' \) -prune -o -type f \( -name 'install.sh' -o -name 'install_*.sh' -o -name 'setup*.sh' \) -print)
+
+# Verify prose.py ignores diff lines below Git's verbose commit scissors while still rejecting dashes in the message body.
+printf 'Clean subject\n\n# ------------------------ >8 ------------------------\n-removed em dash \342\200\224 here\n' > "$TEMP_DIR/commit-verbose.msg"
+python3 "$DOTFILES_DIR/scripts/tests/prose.py" --message "$TEMP_DIR/commit-verbose.msg"
+printf 'Bad subject \342\200\224 here\n' > "$TEMP_DIR/commit-bad.msg"
+if python3 "$DOTFILES_DIR/scripts/tests/prose.py" --message "$TEMP_DIR/commit-bad.msg" 2>/dev/null; then
+  fail "prose.py accepted an em dash in a commit message"
+fi
 
 printf 'old config\n' > "$TEMP_DIR/config"
 "$LINK_FILE" "$DOTFILES_DIR/common/tmux/tmux.conf" "$TEMP_DIR/config" >/dev/null
@@ -149,12 +169,15 @@ if "$LINK_FILE" "$DOTFILES_DIR/common/tmux/tmux.conf" "$TEMP_DIR/real-directory"
 fi
 
 "$LINK_FILE" "$DOTFILES_DIR/common/git/config" "$TEMP_DIR/home/.config/git/common" >/dev/null
-"$LINK_FILE" "$DOTFILES_DIR/ubuntu/git/config" "$TEMP_DIR/home/.gitconfig" >/dev/null
-[[ $(HOME="$TEMP_DIR/home" GIT_CONFIG_NOSYSTEM=1 git config --global --includes --get user.email) == junkim100@gmail.com ]] || fail "shared Git identity is not included"
-[[ $(HOME="$TEMP_DIR/home" GIT_CONFIG_NOSYSTEM=1 git config --global --includes --get alias.co) == checkout ]] || fail "shared Git aliases are not included"
+for platform_git in ubuntu/git/config macOS/git/config; do
+  "$LINK_FILE" "$DOTFILES_DIR/$platform_git" "$TEMP_DIR/home/.gitconfig" >/dev/null
+  [[ $(env -u GIT_CONFIG_GLOBAL HOME="$TEMP_DIR/home" GIT_CONFIG_NOSYSTEM=1 git config --global --includes --get user.email) == junkim100@gmail.com ]] || fail "shared Git identity is not included via $platform_git"
+  [[ $(env -u GIT_CONFIG_GLOBAL HOME="$TEMP_DIR/home" GIT_CONFIG_NOSYSTEM=1 git config --global --includes --get alias.co) == checkout ]] || fail "shared Git aliases are not included via $platform_git"
+done
 
-if command -v bat >/dev/null 2>&1; then
-  bat --config-file "$DOTFILES_DIR/common/bat/config" --diagnostic >/dev/null
+bat_bin=$(command -v bat || command -v batcat || true)
+if [[ -n $bat_bin ]]; then
+  "$bat_bin" --config-file "$DOTFILES_DIR/common/bat/config" --diagnostic >/dev/null
 fi
 
 if command -v tmux >/dev/null 2>&1; then
@@ -170,5 +193,6 @@ if command -v tmux >/dev/null 2>&1; then
 fi
 
 git -C "$DOTFILES_DIR" diff --check
+git -C "$DOTFILES_DIR" diff --cached --check
 
 echo "dotfiles check passed"

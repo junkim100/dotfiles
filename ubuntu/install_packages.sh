@@ -8,12 +8,13 @@ install_init "Ubuntu packages" 3 "$@"
 
 step "System packages"
 require_os Linux
-packages=(tmux bat jq ranger btop curl unzip python3-venv urlview)
+packages=(tmux bat jq ranger btop curl unzip python3-venv urlview xdg-utils)
 missing=()
 for package in "${packages[@]}"; do
   if [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true) == 'install ok installed' ]] \
     || command -v "$package" >/dev/null 2>&1 \
-    || { [[ $package == bat ]] && command -v batcat >/dev/null 2>&1; }; then
+    || { [[ $package == bat ]] && command -v batcat >/dev/null 2>&1; } \
+    || { [[ $package == xdg-utils ]] && command -v xdg-open >/dev/null 2>&1; }; then
     skip "$package already installed"
   else
     missing+=("$package")
@@ -23,15 +24,15 @@ done
 if [[ ${#missing[@]} -gt 0 ]]; then
   if $DRY_RUN; then
     info "Would install missing packages if root or passwordless sudo is available: ${missing[*]}"
-    run apt-get update
-    run apt-get install -y "${missing[@]}"
+    run env DEBIAN_FRONTEND=noninteractive apt-get update
+    run env DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
   else
     require_commands apt-get dpkg-query
-    apt_command=(apt-get)
+    apt_command=(env DEBIAN_FRONTEND=noninteractive apt-get)
     can_install=true
     if [[ $(id -u) -ne 0 ]]; then
       if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-        apt_command=(sudo -n apt-get)
+        apt_command=(sudo -n env DEBIAN_FRONTEND=noninteractive apt-get)
       else
         can_install=false
         warn "No passwordless sudo; missing packages were skipped: ${missing[*]}. Ask an administrator to install them, then rerun."
@@ -58,7 +59,7 @@ fi
 
 step "nvitop"
 # Never install nvitop through apt: its NVIDIA dependencies can break host drivers.
-if command -v nvitop >/dev/null 2>&1; then
+if command -v nvitop >/dev/null 2>&1 || [[ -x $HOME/.local/bin/nvitop ]]; then
   skip "nvitop already installed"
 elif [[ -x $HOME/.local/share/dotfiles/nvitop/bin/nvitop ]]; then
   skip "nvitop environment already installed"
@@ -70,12 +71,16 @@ elif command -v pipx >/dev/null 2>&1; then
 else
   nvitop_env="$HOME/.local/share/dotfiles/nvitop"
   if ! $DRY_RUN; then require_commands python3; fi
-  run python3 -m venv "$nvitop_env"
-  run "$nvitop_env/bin/python" -m pip install nvitop
-  if $DRY_RUN; then
-    info "Would link $nvitop_env/bin/nvitop to ~/.local/bin/nvitop."
+  if ! $DRY_RUN && ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
+    warn "python3-venv (ensurepip) is unavailable; skipping nvitop installation until python3-venv or uv is installed."
   else
-    link_file "$nvitop_env/bin/nvitop" "$HOME/.local/bin/nvitop"
+    run python3 -m venv "$nvitop_env"
+    run "$nvitop_env/bin/python" -m pip install nvitop
+    if $DRY_RUN; then
+      info "Would link $nvitop_env/bin/nvitop to ~/.local/bin/nvitop."
+    else
+      link_file "$nvitop_env/bin/nvitop" "$HOME/.local/bin/nvitop"
+    fi
   fi
 fi
 finish

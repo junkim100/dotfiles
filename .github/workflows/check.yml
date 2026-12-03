@@ -8,17 +8,21 @@ on:
     - cron: "0 0 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
-      # scripts/check skips its zsh, tmux, and jq assertions when the binary is absent, so install them to keep CI coverage equal to a local run.
+      # scripts/check skips its zsh, tmux, bat, and jq assertions when the binary is absent, so install them to keep CI coverage equal to a local run.
       - name: Install validation dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh tmux jq
+          sudo apt-get install -y zsh tmux jq bat
 
       - name: Run repository check
         run: ./scripts/check
@@ -27,11 +31,12 @@ jobs:
   check-macos:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
       - name: Install validation dependencies
-        run: brew install tmux jq
+        run: brew install tmux jq bat
 
       - name: Run repository check
         run: ./scripts/check

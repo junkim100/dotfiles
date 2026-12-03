@@ -52,7 +52,8 @@ fi
 # is still off PATH in this process right after installing. Load the prefix so brew bundle can run.
 # The deployed .zprofile does the same thing for every later login shell.
 if ! $DRY_RUN; then
-  brew_env=$(/opt/homebrew/bin/brew shellenv)
+  require_commands git
+  brew_env=$(/opt/homebrew/bin/brew shellenv bash)
   eval "$brew_env"
 fi
 
@@ -65,16 +66,15 @@ step "Homebrew packages"
 # repository is junkim100/dotfiles, a custom remote, so it must be trusted by URL or the entry never
 # matches. Both commands are no-ops when repeated.
 DOTFILES_TAP_URL="https://github.com/junkim100/dotfiles.git"
-if [ "$DRY_RUN" = true ] || brew trust --help > /dev/null 2>&1; then
-  run brew trust --tap stablyai/orca "$DOTFILES_TAP_URL"
-fi
-run brew tap stablyai/orca
-run brew tap junkim100/dotfiles "$DOTFILES_TAP_URL"
-
-# Avoid package upgrades as a side effect of rerunning configuration setup.
+# Avoid package upgrades and redundant tap checks as a side effect of rerunning configuration setup.
 if ! $DRY_RUN && brew bundle check --no-upgrade --file="$SCRIPT_DIR/Brewfile" >/dev/null 2>&1; then
   skip "All Brewfile packages are already installed"
 else
+  if [ "$DRY_RUN" = true ] || brew trust --help > /dev/null 2>&1; then
+    run brew trust --tap stablyai/orca "$DOTFILES_TAP_URL"
+  fi
+  run brew tap stablyai/orca
+  run brew tap junkim100/dotfiles "$DOTFILES_TAP_URL"
   run brew bundle install --no-upgrade --file="$SCRIPT_DIR/Brewfile"
 fi
 
@@ -86,7 +86,7 @@ link_file "$SCRIPT_DIR/git/config" "$HOME/.gitconfig"
 use_repository_hooks
 link_file "$SCRIPT_DIR/.zprofile" "$HOME/.zprofile"
 link_file "$SCRIPT_DIR/.zshrc" "$HOME/.zshrc"
-link_file "$SCRIPT_DIR/.vimrc" "$HOME/.vimrc"
+link_file "$DOTFILES_DIR/common/vim/vimrc" "$HOME/.vimrc"
 step "tmux"
 run_installer "$DOTFILES_DIR/common/tmux/install.sh"
 
@@ -119,4 +119,5 @@ link_file "$DOTFILES_DIR/common/ranger/rc.conf" "$HOME/.config/ranger/rc.conf"
 
 # urlview, for the tmux URL picker on prefix + u
 link_file "$DOTFILES_DIR/common/urlview/config" "$HOME/.urlview"
+link_file "$DOTFILES_DIR/common/urlview/open-url" "$HOME/.config/urlview/open-url"
 finish

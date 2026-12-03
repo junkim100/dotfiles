@@ -6,8 +6,11 @@
 # Only the Apple silicon prefix is supported; an Intel Homebrew under /usr/local is deliberately ignored
 # so a Rosetta leftover can never shadow the native one.
 if [ -x /opt/homebrew/bin/brew ]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+  eval "$(/opt/homebrew/bin/brew shellenv zsh)"
 fi
 
 # Make user-installed agent CLIs available in login shells.
-export PATH="$HOME/.local/bin:$PATH"
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac

@@ -14,7 +14,7 @@ cask "chatgpt"
 cask "claude"
 cask "ghostty"
 # From this repository's own tap, see Casks/globalprotect.rb.
-cask "globalprotect"
+cask "junkim100/dotfiles/globalprotect"
 cask "google-chrome"
 cask "google-drive"
 # Jump Desktop Connect is the host that lets the Jump Desktop app on iPhone and iPad control this Mac. The Jump Desktop cask is only the client for reaching other machines.

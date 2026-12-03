@@ -1,0 +1,20 @@
+#!/bin/sh
+# Open a URL selected from urlview on macOS or Linux.
+set -eu
+
+url=${1:-}
+[ -n "$url" ] || exit 1
+
+case "$(uname -s)" in
+  Darwin)
+    exec open "$url"
+    ;;
+  *)
+    if command -v xdg-open >/dev/null 2>&1; then
+      exec xdg-open "$url"
+    fi
+    printf '%s\n' "$url" >&2
+    printf 'xdg-open is not available on this host.\n' >&2
+    exit 1
+    ;;
+esac
