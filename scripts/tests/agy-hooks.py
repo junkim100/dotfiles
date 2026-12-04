@@ -17,7 +17,8 @@ JEV_OBSERVE = ROOT / "agents/jev-delegation/jev-observe"
 EVAL_WIKI_HOOK = ROOT / "agents/eval-wiki-hook"
 REGISTER_AGY_HOOKS = ROOT / "agents/agy/register-hooks.py"
 REGISTER_CODEX_HOOKS = ROOT / "agents/codex/register-hooks.py"
-STATUSLINE = ROOT / "agents/claude-code/statusline-command.sh"
+CONFIGURE_CODEX_TUI = ROOT / "agents/codex/configure-tui.py"
+STATUSLINE = ROOT / "agents/statusline-command.sh"
 
 
 class AgentHooksAndScripts(unittest.TestCase):
@@ -158,7 +159,7 @@ class AgentHooksAndScripts(unittest.TestCase):
         )
         self.assertEqual(json.loads(failed.stdout), {})
 
-    def test_statusline_handles_missing_and_present_tokens_without_double_separator(self):
+    def test_statusline_renders_claude_and_agy_model_effort_worktree_and_usage(self):
         if not shutil.which("jq"):
             self.skipTest("jq not installed")
         no_usage = subprocess.run(
@@ -168,19 +169,77 @@ class AgentHooksAndScripts(unittest.TestCase):
         )
         self.assertNotIn("|  |", no_usage.stdout)
         self.assertIn("Opus", no_usage.stdout)
-        with_usage = subprocess.run(
+
+        claude_payload = {
+            "workspace": {"current_dir": str(self.home)},
+            "worktree": {"name": "wt-auth", "branch": "feat/auth"},
+            "effort": {"level": "high"},
+            "context_window": {
+                "current_usage": {"input_tokens": 12000, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 5000},
+                "context_window_size": 200000,
+                "used_percentage": 10.0,
+            },
+            "rate_limits": {
+                "five_hour": {"used_percentage": 45.2},
+                "seven_day": {"used_percentage": 15.0},
+            },
+            "model": {"display_name": "Opus"},
+        }
+        claude_out = subprocess.run(
             ["bash", str(STATUSLINE)],
-            input=json.dumps({
-                "workspace": {"current_dir": str(self.home)},
-                "context_window": {
-                    "current_usage": {"input_tokens": 12000, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 5000},
-                    "context_window_size": 200000,
-                },
-                "model": {"display_name": "Opus"},
-            }),
+            input=json.dumps(claude_payload),
             env=self.env, capture_output=True, text=True, check=True,
+        ).stdout
+        for expected in ("Opus (high)", "wt-auth", "feat/auth", "20k/200k (10%)", "5h:55% 7d:85%"):
+            self.assertIn(expected, claude_out)
+
+        agy_payload = {
+            "workspace": {"current_dir": str(self.home)},
+            "model": {"id": "Gemini 4 Argon (Medium)", "display_name": "Gemini 4 Argon (Medium)", "effort": "medium"},
+            "context_window": {
+                "current_usage": None,
+                "context_window_size": 1048576,
+                "used_percentage": 14.24,
+            },
+            "quota": {
+                "gemini-weekly": {"remaining_fraction": 0.89},
+                "gemini-five-hour": {"remaining_fraction": 0.99},
+                "claude-weekly": {"remaining_fraction": 0.42},
+            },
+        }
+        agy_out = subprocess.run(
+            ["bash", str(STATUSLINE)],
+            input=json.dumps(agy_payload),
+            env=self.env, capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertIn("Gemini 4 Argon (Medium)", agy_out)
+        self.assertNotIn("(Medium) (medium)", agy_out)
+        self.assertIn("ctx 14%", agy_out)
+        self.assertIn("5h:99% 7d:89%", agy_out)
+        self.assertNotIn("42%", agy_out)
+
+    def test_codex_configure_tui_writes_status_line_idempotently(self):
+        fake_bin = self.home / "codex-bin"
+        fake_bin.mkdir()
+        (fake_bin / "codex").symlink_to(ROOT / "scripts/tests/plugin-cli.py")
+        codex_home = self.home / ".codex"
+        codex_home.mkdir()
+        env = dict(self.env, PATH=str(fake_bin) + os.pathsep + self.env["PATH"])
+        first = subprocess.run(
+            [sys.executable, str(CONFIGURE_CODEX_TUI), str(codex_home)],
+            env=env, capture_output=True, text=True, check=True,
         )
-        self.assertIn("20k/200k", with_usage.stdout)
+        self.assertIn("[OK] configured Codex status_line", first.stdout)
+        config_text = (codex_home / "config.toml").read_text(encoding="utf-8")
+        for item in ("model-with-reasoning", "current-dir", "git-branch", "context-used", "five-hour-limit", "weekly-limit"):
+            self.assertIn(item, config_text)
+        before = (self.home / "plugin-calls").read_text(encoding="utf-8")
+        second = subprocess.run(
+            [sys.executable, str(CONFIGURE_CODEX_TUI), str(codex_home)],
+            env=env, capture_output=True, text=True, check=True,
+        )
+        self.assertIn("[SKIP] Codex status_line is already configured", second.stdout)
+        self.assertEqual(before, (self.home / "plugin-calls").read_text(encoding="utf-8"))
 
 
 class AgySetupMcpTests(unittest.TestCase):

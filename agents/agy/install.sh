@@ -97,6 +97,7 @@ else
   require_commands python3
   python3 "$DOTFILES_DIR/agents/merge-settings.py" --state agy-settings.json "$SCRIPT_DIR/settings.json" "$AGY_SETTINGS"
 fi
+link_file "$DOTFILES_DIR/agents/statusline-command.sh" "$HOME/.gemini/antigravity-cli/statusline-command.sh"
 
 step "Shared skills"
 shopt -s nullglob

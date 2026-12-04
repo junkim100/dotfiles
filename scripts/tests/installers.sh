@@ -372,7 +372,9 @@ PY
     [[ $(readlink "$installed") == "$DOTFILES_DIR/agents/AGENTS.md" ]] || fail "global instructions do not share one source: $installed"
   done
   [[ -f $combined_home/.claude/settings.json && ! -L $combined_home/.claude/settings.json ]] || fail "Claude settings link was not replaced with a real file"
-  [[ $(readlink "$combined_home/.claude/statusline-command.sh") == "$DOTFILES_DIR/agents/claude-code/statusline-command.sh" ]] || fail "Claude status line link was not migrated"
+  [[ $(readlink "$combined_home/.claude/statusline-command.sh") == "$DOTFILES_DIR/agents/statusline-command.sh" ]] || fail "Claude status line link was not migrated"
+  [[ $(readlink "$combined_home/.gemini/antigravity-cli/statusline-command.sh") == "$DOTFILES_DIR/agents/statusline-command.sh" ]] || fail "agy status line link was not created"
+  grep -q 'model-with-reasoning' "$combined_home/.codex/config.toml" || fail "Codex TUI status_line was not configured"
   [[ $(jq -r '.pluginConfigs["cc-plugin-agents-md@builtin"].options.instructionFiles' "$combined_home/.claude/settings.json") == claude-md-and-agents-md ]] || fail "Claude settings do not enable AGENTS.md alongside project instructions"
   [[ $(cat "$combined_home/.agents/skills/local-skill/SKILL.md") == 'shared local skill' ]] || fail "combined installer changed a shared local skill"
   [[ $(cat "$combined_home/.claude/skills/local-skill/SKILL.md") == 'Claude local skill' ]] || fail "combined installer changed a Claude local skill"

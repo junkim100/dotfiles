@@ -99,6 +99,7 @@ agents/
 ├── eval-wiki-hook
 ├── install.sh
 ├── merge-settings.py
+├── statusline-command.sh
 ├── skills/
 ├── graphify/
 │   └── install.sh
@@ -117,9 +118,9 @@ agents/
 │   └── setup-mcp.py
 ├── claude-code/
 │   ├── install.sh
-│   ├── settings.json
-│   └── statusline-command.sh
+│   └── settings.json
 └── codex/
+    ├── configure-tui.py
     ├── homes.py
     ├── install.sh
     ├── register-hooks.py

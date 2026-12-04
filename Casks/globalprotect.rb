@@ -7,8 +7,7 @@ cask "globalprotect" do
   version "6.3.3-650"
   sha256 "e78329776a08320696e96f335b995d4f0205ab1379482bbf9df9f54408e7ccf2"
 
-  url "https://pan-gp-client.s3.dualstack.us-west-2.amazonaws.com/#{version}/GlobalProtect.pkg",
-      verified: "pan-gp-client.s3.dualstack.us-west-2.amazonaws.com/"
+  url "https://pan-gp-client.s3.dualstack.us-west-2.amazonaws.com/#{version}/GlobalProtect.pkg"
   name "GlobalProtect"
   desc "Palo Alto Networks GlobalProtect VPN client"
   homepage "https://upstage.gpcloudservice.com/"

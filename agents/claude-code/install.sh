@@ -81,7 +81,7 @@ else
   require_commands python3
   python3 "$DOTFILES_DIR/agents/merge-settings.py" --state claude-settings.json "$SCRIPT_DIR/settings.json" "$HOME/.claude/settings.json"
 fi
-link_file "$SCRIPT_DIR/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
+link_file "$DOTFILES_DIR/agents/statusline-command.sh" "$HOME/.claude/statusline-command.sh"
 if $remove_legacy_instructions; then
   run rm -- "$legacy_instructions"
 fi

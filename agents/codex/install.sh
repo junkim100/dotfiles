@@ -65,17 +65,18 @@ for skill in "$DOTFILES_DIR"/agents/skills/*/; do
 done
 shopt -u nullglob
 
-step "Hooks"
+step "Hooks and TUI"
 link_file "$DOTFILES_DIR/agents/jev-delegation/jev-observe" "$HOME/.local/bin/jev-observe"
 link_file "$DOTFILES_DIR/agents/eval-wiki-hook" "$HOME/.local/bin/eval-wiki-hook"
 if $DRY_RUN; then
-  info "Would register and trust jev-observe and eval-wiki hooks in ${#codex_homes[@]} Codex home(s)"
+  info "Would register and trust jev-observe and eval-wiki hooks and configure TUI status_line in ${#codex_homes[@]} Codex home(s)"
 elif command -v python3 >/dev/null 2>&1; then
   for codex_home in "${codex_homes[@]}"; do
     python3 "$SCRIPT_DIR/register-hooks.py" "$codex_home"
+    python3 "$SCRIPT_DIR/configure-tui.py" "$codex_home"
   done
 else
-  warn "python3 not found; Codex hooks were not registered."
+  warn "python3 not found; Codex hooks and TUI status_line were not configured."
 fi
 
 info "Run agents/install.sh for the shared plugin catalog, or agents/plugins/install.sh when all CLIs are installed."

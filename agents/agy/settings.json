@@ -6,5 +6,9 @@
   "notifications": true,
   "showFeedbackSurvey": false,
   "showTips": false,
+  "statusLine": {
+    "type": "command",
+    "command": "bash \"$HOME/.gemini/antigravity-cli/statusline-command.sh\""
+  },
   "verbosity": "low"
 }

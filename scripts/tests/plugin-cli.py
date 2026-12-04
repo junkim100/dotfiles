@@ -79,6 +79,8 @@ def save():
         for rule in state.get('skills_config', []):
             selector = 'path' if 'path' in rule else 'name'
             text += '[[skills.config]]\n' + selector + ' = ' + json.dumps(rule[selector]) + '\nenabled = ' + str(rule['enabled']).lower() + '\n\n'
+        if state.get('tui_status_line') is not None:
+            text += '[tui]\nstatus_line = ' + json.dumps(state['tui_status_line']) + '\n\n'
         (codex_home / 'config.toml').write_text(text)
     elif agent == 'claude':
         directory = home / '.claude/plugins'
@@ -100,6 +102,8 @@ def apply_codex_edit(edit):
         state['skills_config'] = edit['value']
     elif key_path == 'hooks.state':
         state.setdefault('hooks_state', {}).update(edit['value'])
+    elif key_path == 'tui.status_line':
+        state['tui_status_line'] = edit['value']
     else:
         plugin_id = re.fullmatch(r'plugins\."([^"]+)"\.enabled', key_path).group(1)
         row = next((p for p in state['plugins'] if p['pluginId'] == plugin_id), None)
@@ -244,7 +248,8 @@ elif agent == 'codex' and args == ['app-server', '--stdio']:
             entries = {name: {'source_type': 'local', 'source': path} for name, path in state['marketplaces'].items()}
             # Like the real app-server, report an unset skills table as null.
             config = {'marketplaces': entries, 'plugins': codex_plugin_config(),
-                      'skills': {'config': state['skills_config']} if state.get('skills_config') else None}
+                      'skills': {'config': state['skills_config']} if state.get('skills_config') else None,
+                      'tui': {'status_line': state['tui_status_line']} if state.get('tui_status_line') is not None else None}
             output({'id': request['id'], 'result': {'config': config}})
         elif method == 'config/value/write':
             mutation()
