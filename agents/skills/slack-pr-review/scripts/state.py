@@ -12,6 +12,8 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
+from urllib.parse import parse_qs, urlparse
 
 HOME = os.environ.get("SLACK_PR_REVIEW_HOME") or os.path.expanduser("~/.local/state/slack-pr-review")
 STATE = os.path.join(HOME, "state.json")
@@ -137,6 +139,55 @@ def cmd_message(args):
         else:
             record["triaged_at"] = now_iso()
             data["messages"][args.key] = record
+    return 0
+
+
+def context_cursor(record):
+    """The Slack ts up to which a request's conversation has been read for review context; records made before the cursor existed start at their triage time."""
+    if record.get("read_through"):
+        return record["read_through"]
+    triaged = datetime.strptime(record["triaged_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return "%d.000000" % triaged.timestamp()
+
+
+def request_conversation(key, record):
+    """Where replies to a request message land: its thread, or the DM itself for a direct message (thread_ts null)."""
+    channel, message_ts = key.split("/", 1)
+    if channel.startswith("D"):
+        return {"channel": channel, "thread_ts": None}
+    query = parse_qs(urlparse(record.get("permalink") or "").query)
+    return {"channel": channel, "thread_ts": (query.get("thread_ts") or [message_ts])[0]}
+
+
+def cmd_context(args):
+    """Print a request message's review context with the updates that arrived after triage, record an update (--add), or move the read cursor forward (--through)."""
+    if args.key.startswith("manual/"):
+        sys.exit("a manual request has no Slack conversation")
+    if not args.add and not args.through:
+        record = load()["messages"].get(args.key)
+        if record is None:
+            sys.exit("no message record " + args.key)
+        emit({"key": args.key, "permalink": record.get("permalink"), "conversation": request_conversation(args.key, record), "read_through": context_cursor(record), "context": record.get("context"), "updates": record.get("updates", [])})
+        return 0
+    update = read_stdin_json() if args.add else None
+    if update is not None:
+        missing = [field for field in ("ts", "permalink", "text") if not update.get(field)]
+        if missing:
+            sys.exit("an update needs " + ", ".join(missing))
+    with locked() as data:
+        record = data["messages"].get(args.key)
+        if record is None:
+            sys.exit("no message record " + args.key)
+        if update is not None:
+            updates = record.setdefault("updates", [])
+            if any(u.get("ts") == update["ts"] for u in updates):
+                print("duplicate")
+            else:
+                update.setdefault("recorded_at", now_iso())
+                updates.append(update)
+                print("recorded")
+        if args.through and Decimal(args.through) > Decimal(context_cursor(record)):
+            record["read_through"] = args.through
     return 0
 
 
@@ -392,6 +443,12 @@ def main():
     p.add_argument("key")
     p.add_argument("--merge", action="store_true")
     p.set_defaults(func=cmd_message)
+
+    p = sub.add_parser("context", help="print a request message's review context, its later updates, where its conversation continues, and the ts read through; --add records an update (JSON on stdin with ts, permalink, text; deduped by ts); --through <ts> moves the read cursor forward")
+    p.add_argument("key")
+    p.add_argument("--add", action="store_true")
+    p.add_argument("--through")
+    p.set_defaults(func=cmd_context)
 
     p = sub.add_parser("review", help="merge fields (JSON on stdin) into the review record of owner/repo#N")
     p.add_argument("pr")
