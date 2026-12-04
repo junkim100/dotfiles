@@ -43,7 +43,7 @@ Choosing the number of reviewers: two by default for a large or risky PR, about 
 
 ## Steps
 
-1. Resolve the PR (`gh pr view`), pin head and base tip, and create the run directory `~/.local/state/pr-review/orchestrate/<owner>-<repo>-<N>-<head7>-<UTC stamp>/` with `skill/` (the frozen copy), `review-a/`, `review-b/`, and so on (one per reviewer), `merge/`, and `audit/`.
+1. Resolve the PR (`gh pr view`), pin head and base tip, and create the run directory `~/.local/state/pr-review/orchestrate/<owner>-<repo>-<N>-<head7>-<UTC stamp>/` with `skill/` (the frozen copy), `review-a/`, `review-b/`, and so on (one per reviewer), `merge/`, and `audit/`. Once the PR has been merged for a day, the slack-pr-review loop's cleanup (that skill's `scripts/cleanup.py`) prunes the run directory to each stage's `review.md`, `done.json`, and the files in its `ledger/`.
 2. Print the plan: PR, pinned SHAs, each worker's harness (and model and effort when the user named them; otherwise "harness default"), the stages, and the run directory. After each worker starts, record the model and effort it actually runs with when the orchestration method reports them, and include them in the final summary. Then start; no confirmation is needed unless an argument was ambiguous.
 3. Start every reviewer at once with the review brief.
 4. When rule 4 allows, start the merger with the merge brief. With one reviewer, skip to step 5 and audit that review.
