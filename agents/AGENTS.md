@@ -12,6 +12,7 @@ Load these skills without waiting for an explicit invocation, scoped to the curr
 
 - **No hard-wrapped prose**: keep one logical line per paragraph, list item, or heading in markdown files, docs, and commit message bodies. Never wrap prose at a column width; let code, docstrings, and comments follow the language formatter. Reflow touched paragraphs in existing hard-wrapped files and verify content is unchanged on bulk reflows.
 - **No em dashes or en dashes**: never use em dashes or en dashes in prose (chat replies, markdown, docstrings, comments, commit messages, PR descriptions). Rewrite with a period, colon, comma, or parentheses instead, and never swap in a spaced hyphen (` - `) as a stand-in. Compound-word hyphens, hyphen/to ranges, and verbatim quotes are fine.
+- **Full-width HTML artifacts**: pages, reports and dashboards fill the viewport width. Never cap the page, main column, prose, tables or visuals with `max-width` (px, rem, `ch` or `%` caps such as `1080px`, `78ch`, `65ch`). Use small fixed side padding instead, and let text and tables wrap only at the screen edge. Fixed-width sidebars are fine.
 
 ## Session Privacy
 
