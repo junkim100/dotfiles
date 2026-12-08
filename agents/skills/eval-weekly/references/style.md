@@ -8,6 +8,8 @@ Each rule below comes from something the user changed or asked to change in a re
 
 **Explain nothing twice.** The user has had to ask for this more than once, so check it line by line against last week's entry. If last week's entry explained something, do not explain it again. For work that continued this week, the PR title or project name is enough, plus only what is new this week: a status change, a new result, or a review response. A merge of previously reported work is one line. This covers the motivation, the design, and the cause of a problem as well as the wording, because the team read it last week.
 
+**Merge date decides which week a PR belongs to.** Use the merge timestamp in KST, not the date of the previous report. A PR merged during the previous report's Monday to Sunday week stays out of this entry, even when it merged after that report was written and the previous entry still called it under review. A PR merged during this report's week gets its `merge 완료` line even when the previous entry already explained it. A bullet about this week's work can describe the change a last-week PR made without linking that PR.
+
 **Keep only what this item adds.** The team works on the same benchmarks and infrastructure, so leave out shared background and state what is specific to this item. Write `FooBench만 시작 단계에서 URL을 막고 있었음`, not a paragraph on how sandboxes reach internal endpoints.
 
 **Every line must survive being read aloud.** Before keeping a sentence, ask whether the user could answer "what does that mean?" about each term in it.
