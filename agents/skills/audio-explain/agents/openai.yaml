@@ -1,0 +1,4 @@
+interface:
+  display_name: "Audio Explain"
+  short_description: "Create single or multi-episode technical audio briefings explaining papers, PRs, GitHub stacks, codebases, and agent work"
+  default_prompt: "Use $audio-explain to create a technical audio explanation of this paper, PR, stack, or codebase."
