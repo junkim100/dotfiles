@@ -104,6 +104,7 @@ python3 "$DOTFILES_DIR/scripts/tests/plugins.py"
 python3 "$DOTFILES_DIR/scripts/tests/claude-settings.py"
 python3 "$DOTFILES_DIR/scripts/tests/agy-hooks.py"
 python3 "$DOTFILES_DIR/scripts/tests/audio-explain.py"
+python3 "$DOTFILES_DIR/scripts/tests/web-artifact.py"
 python3 "$DOTFILES_DIR/scripts/tests/skills.py"
 python3 "$DOTFILES_DIR/scripts/tests/prose.py"
 

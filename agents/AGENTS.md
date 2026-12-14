@@ -7,6 +7,7 @@ Load these skills without waiting for an explicit invocation, scoped to the curr
 - `test-audit`: whenever writing, modifying, or reviewing tests (including regression tests during bug fixes). Audit a broader suite only when requested.
 - `doubt-driven-development`: whenever planning, implementing, debugging, or reviewing work whose correctness depends on an unverified assumption that could invalidate results, lose data, waste an expensive run, or require substantial rework. Skip for mechanical edits and straightforward changes; reuse relevant verification already done.
 - `notion-writing`: before any Notion write (including when another skill or task ends with a Notion edit). Reading or searching Notion does not need it.
+- `web-artifact`: whenever creating, updating, or reviewing any HTML file or web artifact (reports, handbooks, explorers, diff viewers, dashboards, visual summaries, or HTML bundles). Skip only for plain-text Markdown docs or creative marketing/brand landing pages (which use `frontend-design`).
 
 ## Writing Style
 

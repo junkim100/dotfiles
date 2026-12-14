@@ -1,0 +1,4 @@
+interface:
+  display_name: "Web Artifact"
+  short_description: "Design, build, lint, and browser-verify full-width HTML files and interactive web artifacts"
+  default_prompt: "Use $web-artifact to design, update, lint, and browser-verify this HTML file or web artifact."
