@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # scripts/check skips its zsh, tmux, bat, and jq assertions when the binary is absent, so install them to keep CI coverage equal to a local run.
       - name: Install validation dependencies
@@ -33,7 +33,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install validation dependencies
         run: brew install tmux jq bat
