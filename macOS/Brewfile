@@ -18,6 +18,8 @@ cask "junkim100/dotfiles/globalprotect"
 cask "google-chrome"
 cask "google-drive"
 cask "grok-bot"
+# Bundled Hermes Agent desktop app, runtime, gateway, and CLI; Homebrew's hermes-agent formula is unsupported upstream.
+cask "hermes-desktop"
 # Jump Desktop Connect is the host that lets the Jump Desktop app on iPhone and iPad control this Mac. The Jump Desktop cask is only the client for reaching other machines.
 cask "jump-desktop-connect"
 cask "notion"
